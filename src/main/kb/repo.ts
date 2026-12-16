@@ -116,6 +116,15 @@ const CATEGORY_KIND_BOOST: Partial<Record<QuestionCategory, KbKind[]>> = {
   closing: ['employer_research', 'prepared_answer']
 }
 
+/** Kinds used when the question has few matching words (e.g. "Tell me about yourself"). */
+const GENERAL_FALLBACK: KbKind[] = ['employment', 'project', 'achievement', 'education', 'leadership']
+const OVERVIEW_KINDS: KbKind[] = ['employment', 'education', 'project', 'leadership', 'qualification', 'achievement']
+
+/** "Tell me about yourself", "walk me through your CV", "your background" and similar. */
+export function isOverviewQuestion(q: string): boolean {
+  return /\b(about yourself|introduce yourself|your (professional |career |work )?(background|history|journey|career|experience so far)|walk (me|us) through (your )?(cv|resume|résumé|background|career|experience)|who are you|describe yourself|your cv)\b/i.test(q)
+}
+
 export class KnowledgeRepo {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -270,16 +279,22 @@ export class KnowledgeRepo {
         )
         .all(q, opts.jobProfileId ?? -1) as never
     }
-    const boostKinds = CATEGORY_KIND_BOOST[opts.category] ?? []
-    // Behavioural questions with weak lexical overlap still deserve STAR material.
-    if (rows.length < 3 && boostKinds.length) {
+    const overview = isOverviewQuestion(question)
+    const boostKinds = overview ? OVERVIEW_KINDS : (CATEGORY_KIND_BOOST[opts.category] ?? [])
+    // Questions with weak word overlap (behavioural, "tell me about yourself") still need the
+    // person's roles, projects and education, or the answer wrongly claims there is no evidence.
+    const nonSkill = rows.filter((r) => r.kind !== 'skill').length
+    if (overview || nonSkill < 3) {
+      const kinds = boostKinds.length ? boostKinds : GENERAL_FALLBACK
       const extra = this.db
         .prepare(
-          `SELECT k.*, 0 AS rank FROM kb_items k WHERE k.status = 'verified' AND k.kind IN (${boostKinds.map(() => '?').join(',')})
-           AND (k.job_profile_id IS NULL OR k.job_profile_id = ?) ORDER BY k.updated_at DESC LIMIT 6`
+          `SELECT k.*, 0 AS rank FROM kb_items k WHERE k.status = 'verified' AND k.kind IN (${kinds.map(() => '?').join(',')})
+           AND (k.job_profile_id IS NULL OR k.job_profile_id = ?)
+           ORDER BY CASE k.kind ${kinds.map((_, i) => `WHEN ? THEN ${i}`).join(' ')} ELSE 99 END, k.end_date = '' DESC, k.end_date DESC, k.updated_at DESC
+           LIMIT ${overview ? limit : 6}`
         )
-        .all(...boostKinds, opts.jobProfileId ?? -1) as never as (ItemRow & { rank: number })[]
-      for (const e of extra) if (!rows.some((r) => r.id === e.id)) rows.push({ ...e, rank: 1 })
+        .all(...kinds, opts.jobProfileId ?? -1, ...kinds) as never as (ItemRow & { rank: number })[]
+      for (const e of extra) if (!rows.some((r) => r.id === e.id)) rows.push({ ...e, rank: overview ? -2 : 1 })
     }
     const scored = rows.map((r) => {
       const item = toItem(r)

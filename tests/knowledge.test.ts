@@ -44,6 +44,22 @@ describe('KnowledgeRepo', () => {
     expect(r[0]!.text).toContain('Action: Re-planned sprint')
   })
 
+  it('answers "tell me about yourself" from roles, projects and education, not only skills', () => {
+    const { kb } = repo()
+    const ids = [
+      kb.createItem({ kind: 'employment', title: 'AI Application Developer', organisation: 'Northwind Health Ltd', body: 'Developed web applications' }),
+      kb.createItem({ kind: 'employment', title: 'Data Analyst', organisation: 'Acme Analytics', body: 'Built dashboards' }),
+      kb.createItem({ kind: 'education', title: 'MSc Data Science' }),
+      kb.createItem({ kind: 'skill', title: 'Python' }),
+      kb.createItem({ kind: 'skill', title: 'SQL' })
+    ].map((i) => (kb.setStatus(i.id, 'verified'), i.id))
+    for (const q of ['Tell us about yourself.', 'Can you walk me through your CV?', 'What is your professional background?']) {
+      const r = kb.retrieve(q, { profile: 'technology', category: 'general' })
+      expect(r.map((e) => e.id)).toEqual(expect.arrayContaining(ids.slice(0, 3)))
+      expect(r[0]!.kind).toBe('employment')
+    }
+  })
+
   it('editing a verified item sends it back for review', () => {
     const { kb } = repo()
     const i = kb.createItem({ kind: 'skill', title: 'SQL' })
