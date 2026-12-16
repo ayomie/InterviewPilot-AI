@@ -304,6 +304,7 @@ function registerIpc(): void {
     return { savedTo: res.filePath }
   })
   handle('interview:addPrompt', ({ text, index }) => ({ segmentId: interview.addPrompt(text, index) }))
+  handle('interview:setSpeaker', ({ segmentId, speaker }) => interview.setSpeaker(segmentId, speaker))
   handle('window:setAlwaysOnTop', ({ on }) => compactWindow?.setAlwaysOnTop(on, 'floating'))
   handle('history:delete', ({ id }) => {
     if (interview.activeSessionId === id) throw new Error('Stop this interview before deleting it.')
@@ -460,6 +461,7 @@ app.whenReady().then(() => {
   interview = new InterviewManager(audio, interviews, {
     broadcast,
     onInterviewerTurn: (ev, sessionId) => engine.onInterviewerTurn(ev, sessionId),
+    isCandidateSpeech: (text, sessionId) => engine.isCandidateSpeech(text, sessionId),
     onEnded: () => engine.cancelAll()
   })
   configureSessionSecurity()

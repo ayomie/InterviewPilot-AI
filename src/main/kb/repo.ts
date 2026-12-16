@@ -335,7 +335,9 @@ export class KnowledgeRepo {
         "SELECT DISTINCT title FROM kb_items WHERE status != 'rejected' AND kind IN ('skill','project','employment','experience') UNION SELECT DISTINCT organisation FROM kb_items WHERE organisation != '' AND status != 'rejected'"
       )
       .all() as { title: string }[]
-    return rows.map((r) => r.title).filter((t) => t.length >= 3 && t.length <= 40).slice(0, 50)
+    const job = this.activeJobProfile()
+    const jobTerms = job ? [job.company, job.title] : []
+    return [...new Set([...jobTerms, ...rows.map((r) => r.title)])].filter((t) => t.length >= 2 && t.length <= 40).slice(0, 50)
   }
 
   /* ---------------- documents ---------------- */

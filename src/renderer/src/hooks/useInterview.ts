@@ -107,6 +107,9 @@ function ensureSubscribed() {
       case 'transcript':
         upsertTurn(e.payload)
         break
+      case 'speaker-changed':
+        set({ turns: store.turns.map((t) => (t.segmentId === e.payload.segmentId ? { ...t, speaker: e.payload.speaker } : t)) })
+        break
       case 'transcription-status':
         set({ statuses: { ...store.statuses, [e.payload.source]: e.payload } })
         break

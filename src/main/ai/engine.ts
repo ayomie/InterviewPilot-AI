@@ -8,7 +8,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { AnswerEvent, AnswerMode, EvidenceRef } from '@shared/ai'
 import type { Settings } from '@shared/ipc'
 import type { ProfileKey } from '@shared/kb'
-import { similarity } from '@shared/questions'
+import { similarity, wordContainment } from '@shared/questions'
 import type { QuestionCategory, TranscriptEvent } from '@shared/transcript'
 import type { AppEvent } from '@shared/events'
 import type { InterviewRepo } from '../db/interviews'
@@ -132,6 +132,13 @@ export class AnswerEngine {
       }
     }
     void this.generate(this.reqFrom(ev, sessionId))
+  }
+
+  /** The candidate reading (part of) a suggested answer aloud, heard on the system channel. */
+  isCandidateSpeech(text: string, sessionId: number): boolean {
+    const answers = [...this.inflight.values()].filter((f) => f.req.sessionId === sessionId).map((f) => f.text)
+    for (const a of this.deps.interviews.answers(sessionId).slice(-6)) answers.push(String(a['answer'] ?? ''))
+    return answers.some((a) => a && wordContainment(text, a) >= 0.5)
   }
 
   private reqFrom(ev: TranscriptEvent, sessionId: number): AnswerRequest {

@@ -67,6 +67,10 @@ export class InterviewRepo {
   }
 
   /** Idempotent per (session, turn_key): returns the existing id on duplicates. */
+  setSpeaker(segmentId: number, speaker: Speaker): void {
+    this.db.prepare('UPDATE transcript_segments SET speaker = ? WHERE id = ?').run(speaker, segmentId)
+  }
+
   addSegment(s: {
     sessionId: number
     speaker: Speaker

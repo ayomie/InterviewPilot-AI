@@ -43,7 +43,7 @@ export function MicPicker({ settings, dev, disabled }: { settings: Settings; dev
         <option value="">System default microphone</option>
         {dev.inputs.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Unnamed device'}</option>)}
       </Select>
-      <p className="text-xs text-muted">Kept on its own channel so your words are labelled "You". Optional for live interviews.</p>
+      <p className="text-xs text-muted">Kept on its own channel so your words are labelled "Candidate". Optional for live interviews.</p>
     </div>
   )
 }

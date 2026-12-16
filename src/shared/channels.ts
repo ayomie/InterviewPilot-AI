@@ -57,6 +57,7 @@ export const INVOKE_CHANNEL_NAMES = [
   'jobs:researchEmployer',
   'history:export',
   'interview:addPrompt',
+  'interview:setSpeaker',
   'window:setAlwaysOnTop'
 ] as const
 

@@ -29,6 +29,8 @@ describe('prompt rules', () => {
     expect(SYSTEM_PROMPT).toMatch(/well-established public knowledge of the organisation/)
     expect(SYSTEM_PROMPT).toMatch(/Do not invent recent news/)
     expect(SYSTEM_PROMPT).toMatch(/Never put the Gap note first/)
+    expect(SYSTEM_PROMPT).toMatch(/Never include your own reasoning/)
+    expect(SYSTEM_PROMPT).toMatch(/misheard/)
   })
 
   it('wraps evidence and strips tag-injection from untrusted text', () => {

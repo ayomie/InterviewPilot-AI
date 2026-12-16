@@ -32,6 +32,17 @@ function clock(ms: number, startedAt: number | null) {
   return new Date(startedAt + ms).toLocaleTimeString('en-GB')
 }
 
+/** Speaker name; click to correct it when a turn was labelled wrongly. */
+export function SpeakerLabel({ me, segmentId, onChange }: { me: boolean; segmentId?: number; onChange: (speaker: 'interviewer' | 'me') => void }) {
+  const name = me ? 'Candidate' : 'Interviewer'
+  if (!segmentId) return <span className="font-semibold">{name}</span>
+  return (
+    <button className={cx('rounded px-1 font-semibold hover:bg-elevated', me ? 'text-accent' : '')} title={`Labelled wrongly? Click to mark as ${me ? 'Interviewer' : 'Candidate'}`} onClick={() => onChange(me ? 'interviewer' : 'me')}>
+      {name}
+    </button>
+  )
+}
+
 export function TranscriptList({ turns, startedAt, big = false }: { turns: TranscriptEvent[]; startedAt: number | null; big?: boolean }) {
   const end = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
@@ -46,7 +57,7 @@ export function TranscriptList({ turns, startedAt, big = false }: { turns: Trans
           <div key={t.turnKey}>
             <div className="mb-1.5 flex items-center gap-2 text-sm">
               <span className="grid size-7 place-items-center rounded-full bg-elevated text-muted"><Icon name="user" size={14} /></span>
-              <span className="font-semibold">{me ? 'You' : 'Interviewer'}</span>
+              <SpeakerLabel me={me} segmentId={t.segmentId} onChange={(sp) => t.segmentId && invoke('interview:setSpeaker', { segmentId: t.segmentId, speaker: sp })} />
               <span className="text-muted">{clock(t.startMs, startedAt)}</span>
               {t.status !== 'final' && <span className="text-xs text-muted italic">speaking…</span>}
               {t.question?.isQuestion && t.status === 'final' && <Badge tone="accent">Question · {t.question.category}{t.question.isFollowUp ? ' · follow-up' : ''}</Badge>}
@@ -115,7 +126,7 @@ export default function LiveInterview() {
             <div className="pt-1">
               <div className="mb-2 text-sm font-semibold">Audio Levels</div>
               <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted">System</span><LevelBars rms={levels.system?.rms} /></div>
-              <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted">Mic (You)</span><LevelBars rms={levels.mic?.rms} /></div>
+              <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted">Mic (Candidate)</span><LevelBars rms={levels.mic?.rms} /></div>
             </div>
             <Button size="sm" variant="ghost" icon="sliders" onClick={() => navigate('audio')} disabled={live}>Audio configuration</Button>
           </Card>

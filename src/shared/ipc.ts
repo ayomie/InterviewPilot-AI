@@ -274,6 +274,10 @@ export const InvokeChannels = {
     }
   },
   'history:export': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as { cancelled: true } | { savedTo: string } },
+  'interview:setSpeaker': {
+    input: z.object({ segmentId: z.number().int().positive(), speaker: z.enum(['interviewer', 'me']) }),
+    output: null as unknown as void
+  },
   'interview:addPrompt': {
     input: z.object({ text: z.string().trim().min(2).max(2000), index: z.number().int().min(0).max(100) }),
     output: null as unknown as { segmentId: number }

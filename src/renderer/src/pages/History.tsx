@@ -92,7 +92,7 @@ export function SessionDetail({ id, onDeleted }: { id: number; onDeleted?: () =>
           {data.segments.length === 0 && <Empty icon="file" title="No transcript" />}
           {data.segments.map((g) => (
             <div key={n(g, 'id')} className={cx('rounded-xl border px-4 py-3 text-sm', g['speaker'] === 'me' ? 'border-accent/30 bg-primary/10' : 'border-line bg-elevated/40')}>
-              <div className="mb-1 text-xs text-muted">{g['speaker'] === 'me' ? 'You' : 'Interviewer'} · {formatDuration(n(g, 'start_ms') ?? 0)}{g['is_question'] ? ' · question' : ''}</div>
+              <div className="mb-1 text-xs text-muted"><button className="font-semibold hover:text-ink" title="Labelled wrongly? Click to switch" onClick={async () => { await invoke('interview:setSpeaker', { segmentId: n(g, 'id'), speaker: g['speaker'] === 'me' ? 'interviewer' : 'me' }); void reload() }}>{g['speaker'] === 'me' ? 'Candidate' : 'Interviewer'}</button> · {formatDuration(n(g, 'start_ms') ?? 0)}{g['is_question'] ? ' · question' : ''}</div>
               {s(g, 'text')}
             </div>
           ))}

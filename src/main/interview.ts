@@ -15,6 +15,11 @@ export interface InterviewHooks {
   broadcast(event: import('@shared/events').AppEvent): void
   /** Called for each stored interviewer final turn and eager turn. */
   onInterviewerTurn?(ev: TranscriptEvent, sessionId: number): void
+  /**
+   * True when text heard on the system channel is the candidate reading a suggested
+   * answer (e.g. their voice comes back through the meeting audio).
+   */
+  isCandidateSpeech?(text: string, sessionId: number): boolean
   onEnded?(sessionId: number): void
 }
 
@@ -84,6 +89,7 @@ export class InterviewManager {
     const id = this.repo.create({ kind: input.kind, jobProfileId: input.jobProfileId, title: input.title, model: input.model })
     this.repo.logConsent(id, input.consent.participants, input.consent.employer, CONSENT_STATEMENT)
     this.sessionId = id
+    this.lastCandidateEndMs = -Infinity
     this.kind = input.kind
     this.sources = input.sources
     this.startedAt = Date.now()
@@ -160,9 +166,20 @@ export class InterviewManager {
     return ev.segmentId
   }
 
+  /** End of the last system-channel turn relabelled as the candidate (stream ms). */
+  private lastCandidateEndMs = -Infinity
+
   private onTranscript(ev: TranscriptEvent): void {
     const sessionId = this.sessionId
     if (sessionId === null) return
+    // Short non-question fragments straight after the candidate's reading belong to them too.
+    const continuesCandidate = ev.status !== 'interim' && !ev.question?.isQuestion && ev.startMs - this.lastCandidateEndMs < 4000
+    if (ev.speaker === 'interviewer' && ev.text && (this.hooks.isCandidateSpeech?.(ev.text, sessionId) || (continuesCandidate && ev.status === 'final'))) {
+      if (ev.status === 'final') this.lastCandidateEndMs = ev.endMs
+      // Cancel any speculative answer for this turn, then relabel it as the candidate.
+      if (ev.status === 'final') this.hooks.onInterviewerTurn?.({ ...ev, question: undefined }, sessionId)
+      ev = { ...ev, speaker: 'me', question: undefined }
+    }
     if (ev.status === 'final' && ev.text) {
       const latency = ev.latencyMs ?? null
       ev.segmentId = this.repo.addSegment({
@@ -181,6 +198,12 @@ export class InterviewManager {
     if (ev.speaker === 'interviewer' && (ev.status === 'final' || ev.status === 'eager' || ev.status === 'resumed')) {
       this.hooks.onInterviewerTurn?.(ev, sessionId)
     }
+  }
+
+  /** Correct a turn's speaker by hand. */
+  setSpeaker(segmentId: number, speaker: 'interviewer' | 'me'): void {
+    this.repo.setSpeaker(segmentId, speaker)
+    this.hooks.broadcast({ type: 'speaker-changed', payload: { segmentId, speaker } })
   }
 
   private emitState(): void {

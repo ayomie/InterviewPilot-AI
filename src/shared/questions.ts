@@ -117,6 +117,24 @@ export function containment(part: string, whole: string): number {
   return inter / P.n
 }
 
+/**
+ * Share of `part`'s word trigrams that appear in `whole`, 0..1. Unlike character bigrams
+ * this does not drift towards 1 against a long text. Under 4 trigrams (about 6 words)
+ * returns 0, so short phrases are never matched.
+ */
+export function wordContainment(part: string, whole: string): number {
+  const tri = (t: string) => {
+    const w = normaliseForCompare(t).split(' ').filter(Boolean)
+    const out: string[] = []
+    for (let i = 0; i + 2 < w.length; i++) out.push(`${w[i]} ${w[i + 1]} ${w[i + 2]}`)
+    return out
+  }
+  const P = tri(part)
+  if (P.length < 4) return 0
+  const W = new Set(tri(whole))
+  return P.filter((g) => W.has(g)).length / P.length
+}
+
 export function similarity(a: string, b: string): number {
   const grams = (t: string) => {
     const s = normaliseForCompare(t).replace(/ /g, '')
