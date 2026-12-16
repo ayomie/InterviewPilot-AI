@@ -93,6 +93,30 @@ export function normaliseForCompare(text: string): string {
  * removed, 0..1. Robust to ASR splitting words differently ("Brightlane" vs
  * "bright lane").
  */
+function bigrams(t: string) {
+  const s = normaliseForCompare(t).replace(/ /g, '')
+  const m = new Map<string, number>()
+  for (let i = 0; i < s.length - 1; i++) {
+    const g = s.slice(i, i + 2)
+    m.set(g, (m.get(g) ?? 0) + 1)
+  }
+  return { m, n: Math.max(0, s.length - 1) }
+}
+
+/**
+ * Share of `part`'s bigrams that also occur in `whole`, 0..1. Detects a fragment of a
+ * sentence (e.g. the mic hearing half of the interviewer's question). Fragments under
+ * 12 characters return 0 so short replies like "yes, exactly" are never discarded.
+ */
+export function containment(part: string, whole: string): number {
+  const P = bigrams(part)
+  if (P.n < 12) return 0
+  const W = bigrams(whole)
+  let inter = 0
+  for (const [g, c] of P.m) inter += Math.min(c, W.m.get(g) ?? 0)
+  return inter / P.n
+}
+
 export function similarity(a: string, b: string): number {
   const grams = (t: string) => {
     const s = normaliseForCompare(t).replace(/ /g, '')

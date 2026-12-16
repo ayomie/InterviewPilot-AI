@@ -3,7 +3,7 @@
  * speaker labelling, duplicate/echo suppression and question analysis.
  */
 import type { AudioSource } from '@shared/ipc'
-import { analyseQuestion, similarity } from '@shared/questions'
+import { analyseQuestion, containment, similarity } from '@shared/questions'
 import {
   speakerFor,
   type TranscriptEvent,
@@ -43,6 +43,9 @@ export class TranscriptionService implements AudioSink {
   private recent: RecentFinal[] = []
   private lastQuestion: { text: string; endMs: number } | null = null
   private latency = new Map<AudioSource, number | null>()
+  /** Mic finals wait briefly: the mic often finishes before the system channel, so echo can only be seen afterwards. */
+  private heldMic = new Map<string, { ev: TranscriptEvent; timer: ReturnType<typeof setTimeout> }>()
+  static MIC_HOLD_MS = 1500
   active = false
 
   constructor(
@@ -102,6 +105,7 @@ export class TranscriptionService implements AudioSink {
   async end(): Promise<Record<AudioSource, number>> {
     const usage: Record<AudioSource, number> = { system: 0, mic: 0 }
     await Promise.all([...this.streams.values()].map((s) => s.stop()))
+    for (const key of [...this.heldMic.keys()]) this.releaseMic(key)
     for (const [src, s] of this.streams) usage[src] = s.audioSecondsSent
     this.streams.clear()
     this.active = false
@@ -156,10 +160,38 @@ export class TranscriptionService implements AudioSink {
     if (t.latencyMs !== null) this.latency.set(source, t.latencyMs)
     this.recent.push({ source, text: ev.text, startMs: ev.startMs, endMs: ev.endMs, at: this.now() })
     if (this.recent.length > 20) this.recent.shift()
-    if (source === 'system') ev.question = this.analyse(ev.text, ev.endMs, true)
+    if (source === 'mic' && this.streams.has('system')) {
+      this.heldMic.set(ev.turnKey, { ev, timer: setTimeout(() => this.releaseMic(ev.turnKey), TranscriptionService.MIC_HOLD_MS) })
+      return
+    }
+    if (source === 'system') {
+      ev.question = this.analyse(ev.text, ev.endMs, true)
+      this.dropHeldEcho(ev.text)
+    }
     this.cb.onEvent(ev)
     const st = this.streams.get(source)
     if (st) this.emitStatus(st)
+  }
+
+  private releaseMic(key: string): void {
+    const held = this.heldMic.get(key)
+    if (!held) return
+    clearTimeout(held.timer)
+    this.heldMic.delete(key)
+    this.cb.onEvent(held.ev)
+    const st = this.streams.get('mic')
+    if (st) this.emitStatus(st)
+  }
+
+  /** A system final that matches a held mic final means the mic heard the speakers. */
+  private dropHeldEcho(systemText: string): void {
+    for (const [key, held] of this.heldMic) {
+      if (similarity(held.ev.text, systemText) < 0.7 && containment(held.ev.text, systemText) < 0.9) continue
+      clearTimeout(held.timer)
+      this.heldMic.delete(key)
+      this.recent = this.recent.filter((r) => !(r.source === 'mic' && r.text === held.ev.text))
+      this.cb.onEvent({ ...held.ev, text: '', status: 'final' })
+    }
   }
 
   /**
@@ -188,7 +220,7 @@ export class TranscriptionService implements AudioSink {
       if (nowMs - r.at > 10000) continue
       const sim = similarity(r.text, ev.text)
       if (r.source === source && sim >= 0.9 && Math.abs(r.startMs - ev.startMs) < 15000) return true
-      if (source === 'mic' && r.source === 'system' && sim >= 0.7) return true
+      if (source === 'mic' && r.source === 'system' && (sim >= 0.7 || containment(ev.text, r.text) >= 0.9)) return true
     }
     return false
   }

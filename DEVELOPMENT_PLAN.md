@@ -65,46 +65,79 @@ Findings
 - TCC attributes the request to the *responsible* process. Under `npm run dev` from a terminal, the terminal app
   needs the System Audio Recording permission; a packaged app asks for itself (Info.plist key set in `build.mac.extendInfo`).
 
-## Phase 3 — Deepgram transcription
+## Phase 3 — Deepgram transcription ✅
 
-- Main-process WebSocket to Deepgram live API (`nova-3`, `linear16`, 16 kHz, interim results,
-  `endpointing`, `utterance_end_ms`, smart formatting). One connection per source
-  (system = Interviewer, mic = Me) or multichannel.
-- Reconnect with backoff, keep-alive, graceful close; transcript segments persisted.
-- Acceptance: unit tests on message parsing/segment assembly with recorded fixtures; manual live test with a real key.
+- Main-process WebSocket per source (system = Interviewer, mic = You). Default model **Flux**
+  (`flux-general-en`, v2 API, TurnInfo events, eager end-of-turn on the interviewer channel only);
+  **Nova-3** selectable (v1 API, interim results, endpointing, utterance end).
+- Reconnect with backoff, keep-alive pings, graceful CloseStream, auth failures stop retrying.
+- Duplicate finals and mic echo of the interviewer (Dice similarity) are dropped; usage logged in seconds.
+- Key validation (`GET /v1/projects`); key terms from verified skills boost recognition.
+- Verified live (16 Dec 2026): spoken question transcribed correctly, speech end → final transcript 203–947 ms.
 
-## Phase 4 — Claude AI integration
+## Phase 4 — Claude answer engine ✅
 
-- Anthropic Messages API from main with streaming; model configurable in Settings.
-- Answer modes: short talking points, detailed, STAR, technical explanation.
-- Grounding prompt: only facts from supplied knowledge; must flag gaps; never invent numbers.
-- Acceptance: unit tests on prompt assembly; fabrication guard tests (answers referencing
-  facts absent from context are flagged); manual test with a real key.
+- `src/main/ai`: streaming answers, fast model (`claude-haiku-5-5`) for concise/STAR/talking points,
+  deep model (`claude-opus-5-5`, effort configurable, default low) for technical/detailed/scenario.
+  Opus/Sonnet requests use Anthropic server-side fallbacks (refusal → fallback model).
+- Speculative answer on eager end-of-turn, kept if the final transcript matches, regenerated otherwise;
+  duplicate-question guard; new question cancels the previous automatic answer; manual cancel.
+- System prompt (cached) enforces: never fabricate, "Gap:" when evidence is missing, theory vs practice,
+  STAR for competency questions, follow-up continuity, documents/transcripts are untrusted data.
+  Figures in an answer that are absent from the evidence are flagged in the UI.
+- Structured outputs: CV extraction (optional), mock questions, post-interview evaluation (1–5 ratings).
+- Verified live: concise answer first words 0.6–0.8 s; Opus technical answer first words 1.7 s at low effort.
 
-## Phase 5 — Personal knowledge base
+## Phase 5 — Knowledge base ✅
 
-- CV upload (PDF via `pdfjs`/`unpdf`, DOCX via `mammoth`), text extraction, editable parsed sections.
-- CRUD for experience, projects, skills, job profiles; active job profile selection.
-- Acceptance: extraction tests with sample PDF/DOCX; CRUD repository tests.
+- Documents: PDF (unpdf), DOCX (mammoth), TXT; extension + magic-byte checks, 15 MB limit, duplicate hash.
+- Offline heading-based CV parser (verbatim text) or optional Claude extraction; everything lands as **pending**.
+- Items: employment, education, qualification, skill, achievement, project, leadership, prepared answer,
+  STAR example, evidence, employer research. Practical vs theoretical, interview profiles
+  (Technology, Healthcare, Leadership, General).
+- Only **verified** items are retrieved (FTS5 bm25 + profile/category boosts, top 8). Starter items for
+  the user's roles carry names only and cannot be verified until details are added.
+- Job profiles: JD, person spec, employer research, dates, status, evidence coverage (keywords covered vs gaps).
 
-## Phase 6 — Interview intelligence
+## Phase 6 — Screens and full pipeline ✅ (manual checks below)
 
-- Question detection on Interviewer turns (heuristics + Deepgram utterance end; optional LLM classification).
-- Completed-turn detection, follow-up linkage to previous question.
-- Auto-generate answer on detected question; history saved per session.
-- Acceptance: unit tests on detector with transcript fixtures.
+Audio → Deepgram → turns → question detection → retrieval → job profile → Claude → streaming → history → evaluation.
 
-## Phase 7 — User interface
+| # | Screen | Status |
+| --- | --- | --- |
+| 01 | Dashboard | ✅ real counts, readiness checklist, recent sessions |
+| 02 | Live Interview | ✅ verified with a spoken question end to end |
+| 03 | Onboarding (6 steps) | ✅ |
+| 04 | My CV | ✅ upload/drag-drop, versions, extracted text, review |
+| 05 | My Experience | ✅ |
+| 06 | My Projects | ✅ |
+| 07 | Knowledge Base | ✅ search, groups, retrieval preview, storage |
+| 08 | Job Profiles | ✅ details, evidence match, notes, generated question plan |
+| 09 | Interview Setup | ✅ consent gate, audio test, answer preferences |
+| 10 | Mock Interview | ✅ verified: questions, spoken answer, scored feedback |
+| 11 | Interview History | ✅ analysis, Q&A, transcript, export, delete |
+| 12 | Settings | ✅ general, API keys, AI & transcription, privacy & data |
+| 13 | Splash | ✅ |
+| 14 | Compact window | ✅ always-on-top, mirrors live session |
+| 15 | Audio Configuration | ✅ devices, levels, permissions, BlackHole guide, diagnostic WAV |
+| 16 | Session Summary | ✅ scores computed from real ratings only |
 
-- Live Interview cockpit (transcript, detected question, answer cards, mode switcher),
-  Mock Interview (Claude asks questions, user answers by mic, feedback), Dashboard, History.
-- Consent gate before live sessions.
+## Phase 7 — Testing and test report ⬜
 
-## Phase 8 — Testing and packaging
+- `TEST_REPORT.md` with automated results, measured latency and the manual checklist.
 
-- End-to-end smoke test, electron-builder `.dmg` for x64 (and arm64/universal if requested),
-  entitlements + Info.plist usage strings (microphone, audio capture), hardened runtime.
-- Notarisation requires an Apple Developer ID (manual).
+## Phase 8 — Packaging and documentation ⬜
+
+- electron-builder x64 `.dmg`, hardened runtime, entitlements, usage strings.
+- Docs: install, permissions, API setup, troubleshooting, user guide, technical docs, known limitations.
+- Unsigned build unless an Apple Developer ID is supplied (signing and notarisation are manual).
+
+## Manual verification still needed
+
+- Native system audio with wired and Bluetooth headphones in a real Zoom and Teams call.
+- BlackHole fallback (not installed on the dev Mac).
+- Diagnostic WAV recording export.
+- Packaged app permission prompts under its own identity.
 
 ---
 
