@@ -1,0 +1,165 @@
+/**
+ * Local SQLite storage using Node's built-in node:sqlite (no native addon).
+ * Migrations are append-only: never edit a shipped migration, add a new one.
+ */
+import { DatabaseSync } from 'node:sqlite'
+import { DEFAULT_SETTINGS, SettingsSchema, type SettingKey, type Settings } from '@shared/ipc'
+
+export const MIGRATIONS: string[] = [
+  /* 1: initial schema */ `
+  CREATE TABLE profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    full_name TEXT, headline TEXT, summary TEXT, location TEXT,
+    skills_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE cv_documents (
+    id INTEGER PRIMARY KEY,
+    file_name TEXT NOT NULL, mime_type TEXT NOT NULL,
+    extracted_text TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE experiences (
+    id INTEGER PRIMARY KEY,
+    company TEXT NOT NULL, title TEXT NOT NULL,
+    start_date TEXT, end_date TEXT, location TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    achievements_json TEXT NOT NULL DEFAULT '[]',
+    technologies_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE projects (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL, role TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    outcomes_json TEXT NOT NULL DEFAULT '[]',
+    technologies_json TEXT NOT NULL DEFAULT '[]',
+    url TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE job_profiles (
+    id INTEGER PRIMARY KEY,
+    company TEXT NOT NULL, title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    is_active INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE interview_sessions (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('live', 'mock')),
+    job_profile_id INTEGER REFERENCES job_profiles(id) ON DELETE SET NULL,
+    title TEXT,
+    started_at TEXT NOT NULL DEFAULT (datetime('now')),
+    ended_at TEXT
+  );
+  CREATE TABLE transcript_segments (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES interview_sessions(id) ON DELETE CASCADE,
+    speaker TEXT NOT NULL CHECK (speaker IN ('interviewer', 'me')),
+    text TEXT NOT NULL,
+    start_ms INTEGER, end_ms INTEGER,
+    is_question INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_segments_session ON transcript_segments(session_id);
+  CREATE TABLE answers (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER REFERENCES interview_sessions(id) ON DELETE CASCADE,
+    question TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('talking_points', 'detailed', 'star', 'technical')),
+    answer TEXT NOT NULL,
+    model TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE consent_log (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER REFERENCES interview_sessions(id) ON DELETE SET NULL,
+    participants_consented INTEGER NOT NULL,
+    employer_permitted INTEGER NOT NULL,
+    statement TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL
+  );
+  `
+]
+
+export class AppDatabase {
+  readonly db: DatabaseSync
+
+  constructor(path: string) {
+    this.db = new DatabaseSync(path)
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+    this.migrate()
+  }
+
+  get schemaVersion(): number {
+    const row = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
+    return row.user_version
+  }
+
+  private migrate(): void {
+    let version = this.schemaVersion
+    while (version < MIGRATIONS.length) {
+      const sql = MIGRATIONS[version]!
+      this.db.exec('BEGIN')
+      try {
+        this.db.exec(sql)
+        this.db.exec(`PRAGMA user_version = ${version + 1}`)
+        this.db.exec('COMMIT')
+      } catch (e) {
+        this.db.exec('ROLLBACK')
+        throw e
+      }
+      version++
+    }
+  }
+
+  getSettings(): Settings {
+    const rows = this.db.prepare('SELECT key, value_json FROM settings').all() as {
+      key: string
+      value_json: string
+    }[]
+    const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS }
+    for (const r of rows) {
+      if (r.key in SettingsSchema.shape) {
+        try {
+          merged[r.key] = JSON.parse(r.value_json)
+        } catch {
+          /* ignore corrupt value, default wins */
+        }
+      }
+    }
+    const parsed = SettingsSchema.safeParse(merged)
+    return parsed.success ? parsed.data : { ...DEFAULT_SETTINGS }
+  }
+
+  setSetting<K extends SettingKey>(key: K, value: Settings[K]): Settings {
+    SettingsSchema.shape[key].parse(value)
+    this.db
+      .prepare(
+        'INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json'
+      )
+      .run(key, JSON.stringify(value))
+    return this.getSettings()
+  }
+
+  tableNames(): string[] {
+    return (
+      this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all() as { name: string }[]
+    ).map((r) => r.name)
+  }
+
+  close(): void {
+    this.db.close()
+  }
+}
