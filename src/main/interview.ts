@@ -8,6 +8,7 @@ import type { TranscriptEvent, TranscriptionModel, TranscriptionStatus } from '@
 import type { AudioSession } from './audio/session'
 import type { InterviewRepo } from './db/interviews'
 import { TranscriptionService } from './transcription/service'
+import { analyseQuestion } from '@shared/questions'
 import type { SocketFactory } from './transcription/deepgram-stream'
 
 export interface InterviewHooks {
@@ -136,6 +137,27 @@ export class InterviewManager {
     this.hooks.onEnded?.(id)
     this.emitState()
     return { ...this.state(), endedSessionId: id }
+  }
+
+  /** Mock interviews: store the AI interviewer's question as an interviewer turn. */
+  addPrompt(text: string, index: number): number {
+    const sessionId = this.sessionId
+    if (sessionId === null) throw new Error('No interview is running.')
+    const t = this.startedAt ? Date.now() - this.startedAt : 0
+    const ev: TranscriptEvent = {
+      turnKey: `prompt-${index}`,
+      source: 'system',
+      speaker: 'interviewer',
+      status: 'final',
+      text,
+      startMs: t,
+      endMs: t,
+      question: analyseQuestion(text)
+    }
+    this.transcription.noteSpokenPrompt(text)
+    ev.segmentId = this.repo.addSegment({ sessionId, speaker: 'interviewer', source: 'system', turnKey: ev.turnKey, text, startMs: t, endMs: t, latencyMs: null, question: ev.question })
+    this.hooks.broadcast({ type: 'transcript', payload: ev })
+    return ev.segmentId
   }
 
   private onTranscript(ev: TranscriptEvent): void {

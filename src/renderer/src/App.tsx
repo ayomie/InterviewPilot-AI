@@ -1,67 +1,98 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Shell } from './components/Shell'
+import { invoke } from './api'
+import { loadSettings, useRoute, useSettings } from './lib/store'
+import Splash from './pages/Splash'
+import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
+import MyCV from './pages/MyCV'
+import Experience from './pages/Experience'
+import Projects from './pages/Projects'
+import KnowledgeBase from './pages/KnowledgeBase'
+import JobProfiles from './pages/JobProfiles'
+import InterviewSetup from './pages/InterviewSetup'
 import LiveInterview from './pages/LiveInterview'
-import Settings from './pages/Settings'
-import { Page, NotYetBuilt } from './components/ui'
+import MockInterview from './pages/MockInterview'
+import History from './pages/History'
+import SessionSummary from './pages/SessionSummary'
+import SettingsPage from './pages/Settings'
+import AudioConfiguration from './pages/AudioConfiguration'
+import Compact from './pages/Compact'
 
-const PAGES = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'cv', label: 'My CV' },
-  { id: 'experience', label: 'My Experience' },
-  { id: 'projects', label: 'My Projects' },
-  { id: 'jobs', label: 'Job Profiles' },
-  { id: 'live', label: 'Live Interview' },
-  { id: 'mock', label: 'Mock Interview' },
-  { id: 'history', label: 'Interview History' },
-  { id: 'settings', label: 'Settings' }
-] as const
-export type PageId = (typeof PAGES)[number]['id']
-
-function render(id: PageId, go: (p: PageId) => void) {
-  switch (id) {
+function Page() {
+  const route = useRoute()
+  switch (route.page) {
     case 'dashboard':
-      return <Dashboard go={go} />
+      return <Dashboard />
+    case 'cv':
+      return <MyCV />
+    case 'experience':
+      return <Experience />
+    case 'projects':
+      return <Projects />
+    case 'knowledge':
+      return <KnowledgeBase />
+    case 'jobs':
+      return <JobProfiles />
+    case 'setup':
+      return <InterviewSetup />
     case 'live':
       return <LiveInterview />
-    case 'settings':
-      return <Settings />
-    case 'cv':
-      return <Page title="My CV"><NotYetBuilt phase={5} what="PDF and DOCX CV upload with text extraction" /></Page>
-    case 'experience':
-      return <Page title="My Experience"><NotYetBuilt phase={5} what="Editing roles, responsibilities and achievements" /></Page>
-    case 'projects':
-      return <Page title="My Projects"><NotYetBuilt phase={5} what="Project portfolio management" /></Page>
-    case 'jobs':
-      return <Page title="Job Profiles"><NotYetBuilt phase={5} what="Job descriptions and the active target role" /></Page>
     case 'mock':
-      return <Page title="Mock Interview"><NotYetBuilt phase={7} what="AI-led mock interviews with feedback" /></Page>
+      return <MockInterview />
     case 'history':
-      return <Page title="Interview History"><NotYetBuilt phase={7} what="Saved transcripts and answers" /></Page>
+      return <History />
+    case 'summary':
+      return <SessionSummary />
+    case 'settings':
+      return <SettingsPage />
+    case 'audio':
+      return <AudioConfiguration />
   }
 }
 
+/** Engine readiness from real key status (refreshed every few seconds). */
+function useEngineStatus() {
+  const [s, setS] = useState({ ready: false, detail: 'Checking API keys…' })
+  useEffect(() => {
+    let alive = true
+    const tick = async () => {
+      const st = await invoke('secrets:status')
+      if (!alive) return
+      const { deepgram, anthropic } = st.configured
+      setS(
+        deepgram && anthropic
+          ? { ready: true, detail: 'Transcription (Deepgram) and answers (Claude) keys are saved.' }
+          : { ready: false, detail: `Add your ${[!deepgram && 'Deepgram', !anthropic && 'Anthropic'].filter(Boolean).join(' and ')} key in Settings.` }
+      )
+    }
+    void tick()
+    const id = setInterval(tick, 5000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [])
+  return s
+}
+
 export default function App() {
-  const [page, setPage] = useState<PageId>('dashboard')
+  const isCompact = window.location.hash === '#compact'
+  const settings = useSettings()
+  const [splashDone, setSplashDone] = useState(isCompact)
+  const engine = useEngineStatus()
+  useEffect(() => {
+    if (isCompact) return
+    const min = new Promise((r) => setTimeout(r, 900))
+    void Promise.all([loadSettings(), min]).then(() => setSplashDone(true))
+  }, [isCompact])
+
+  if (isCompact) return <Compact />
+  if (!splashDone || !settings) return <Splash />
+  if (!settings['onboarding.completed']) return <Onboarding />
   return (
-    <div className="flex h-screen">
-      <nav className="w-56 shrink-0 border-r border-slate-800 bg-slate-900 p-4">
-        <div className="mb-6 px-2 text-lg font-semibold">InterviewPilot AI</div>
-        <ul className="space-y-1">
-          {PAGES.map((p) => (
-            <li key={p.id}>
-              <button
-                onClick={() => setPage(p.id)}
-                className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${
-                  page === p.id ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-800/60'
-                }`}
-              >
-                {p.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <main className="flex-1 overflow-y-auto">{render(page, setPage)}</main>
-    </div>
+    <Shell engine={engine}>
+      <Page />
+    </Shell>
   )
 }

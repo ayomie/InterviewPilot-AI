@@ -35,6 +35,15 @@ describe('TranscriptionService', () => {
     expect(finals.at(-1)).toMatchObject({ speaker: 'me', text: '' }) // UI removal signal
   })
 
+  it('drops mic pickup of a mock question the app read aloud, keeps the real answer', () => {
+    const { svc, mic, events } = setup()
+    svc.noteSpokenPrompt('Could you tell me about your professional background?')
+    mic.message(turnInfo('EndOfTurn', 0, 'could you tell me about your professional background', 0, 3))
+    mic.message(turnInfo('EndOfTurn', 1, 'I studied computer science and then data science.', 4, 8))
+    const texts = events.filter((e) => e.status === 'final' && e.text).map((e) => e.text)
+    expect(texts).toEqual(['I studied computer science and then data science.'])
+  })
+
   it('marks follow-ups relative to the previous interviewer question', () => {
     const { sys, events } = setup()
     sys.message(turnInfo('EndOfTurn', 0, 'Tell me about a project you led.', 0, 2))

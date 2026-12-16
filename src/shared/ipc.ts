@@ -4,6 +4,8 @@
  * Keep this file free of Electron/DOM imports so it can be unit-tested in Node.
  */
 import { z } from 'zod'
+import { DOC_KINDS, JobProfileInput, KB_KINDS, KbItemInput, PROFILES } from './kb'
+import type { JobMatch, JobProfile, KbDocument, KbItem, RetrievedEvidence } from './kb'
 
 export const SecretProvider = z.enum(['deepgram', 'anthropic'])
 export type SecretProvider = z.infer<typeof SecretProvider>
@@ -30,12 +32,18 @@ export const SettingsSchema = z.object({
   'ai.deepModel': z.string().min(3).max(64),
   'ai.defaultMode': AnswerModeSchema,
   'ai.autoAnswer': z.boolean(),
+  /** Reasoning effort for the higher-capability model. Lower is faster during live interviews. */
+  'ai.deepEffort': z.enum(['low', 'medium', 'high']),
   /** Target answer length multiplier: short / standard / long. */
   'ai.length': z.enum(['short', 'standard', 'long']),
   'ai.activeProfile': z.enum(['technology', 'healthcare', 'leadership', 'general']),
   /** 0 = keep forever. */
   'privacy.retentionDays': z.number().int().min(0).max(3650),
-  'onboarding.completed': z.boolean()
+  'onboarding.completed': z.boolean(),
+  'kb.seeded': z.boolean(),
+  'profile.name': z.string().max(120),
+  /** Use Claude (instead of the offline parser) to extract CV details. */
+  'ai.cvExtraction': z.boolean()
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export type SettingKey = keyof Settings
@@ -54,10 +62,14 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.deepModel': 'claude-opus-5-5',
   'ai.defaultMode': 'concise',
   'ai.autoAnswer': true,
+  'ai.deepEffort': 'low',
   'ai.length': 'standard',
   'ai.activeProfile': 'technology',
   'privacy.retentionDays': 0,
-  'onboarding.completed': false
+  'onboarding.completed': false,
+  'kb.seeded': false,
+  'profile.name': '',
+  'ai.cvExtraction': false
 }
 
 export const MediaAccessStatus = z.enum([
@@ -169,6 +181,124 @@ export const InvokeChannels = {
     input: z.object({ days: z.number().int().min(1).max(3650) }),
     output: null as unknown as { provider: string; model: string; unit: string; quantity: number }[]
   },
+  /* ---- knowledge base ---- */
+  'kb:listItems': {
+    input: z.object({
+      kinds: z.array(z.enum(KB_KINDS)).max(20).optional(),
+      status: z.enum(['pending', 'verified', 'rejected']).optional(),
+      search: z.string().max(200).optional(),
+      profile: z.enum(PROFILES).optional()
+    }),
+    output: null as unknown as KbItem[]
+  },
+  'kb:saveItem': {
+    input: z.object({ id: z.number().int().positive().nullable(), data: KbItemInput, verify: z.boolean().default(false) }),
+    output: null as unknown as KbItem
+  },
+  'kb:setStatus': {
+    input: z.object({ id: z.number().int().positive(), status: z.enum(['pending', 'verified', 'rejected']) }),
+    output: null as unknown as KbItem
+  },
+  'kb:deleteItem': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as void },
+  'kb:counts': {
+    input: z.undefined(),
+    output: null as unknown as { pending: number; verified: number; rejected: number; byKind: Record<string, number> }
+  },
+  'kb:importDocument': {
+    input: z.object({ kind: z.enum(DOC_KINDS), useAi: z.boolean() }),
+    output: null as unknown as { cancelled: true } | { document: KbDocument; proposed: number; method: 'ai' | 'heuristic' | 'none'; warning?: string }
+  },
+  'kb:listDocuments': { input: z.undefined(), output: null as unknown as KbDocument[] },
+  'kb:documentText': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as string },
+  'kb:deleteDocument': {
+    input: z.object({ id: z.number().int().positive(), alsoPendingItems: z.boolean() }),
+    output: null as unknown as void
+  },
+  'kb:setPrimaryDocument': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as void },
+  'kb:previewRetrieval': {
+    input: z.object({ question: z.string().min(2).max(2000) }),
+    output: null as unknown as RetrievedEvidence[]
+  },
+  'kb:importBytes': {
+    input: z.object({
+      fileName: z.string().min(1).max(255),
+      bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength > 0 && b.byteLength <= 15 * 1024 * 1024, 'File must be under 15 MB'),
+      kind: z.enum(DOC_KINDS),
+      useAi: z.boolean()
+    }),
+    output: null as unknown as { document: KbDocument; proposed: number; method: 'ai' | 'heuristic' | 'none'; warning?: string }
+  },
+  'jobs:match': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as JobMatch },
+  'jobs:list': { input: z.undefined(), output: null as unknown as JobProfile[] },
+  'jobs:save': {
+    input: z.object({ id: z.number().int().positive().nullable(), data: JobProfileInput }),
+    output: null as unknown as JobProfile
+  },
+  'jobs:setActive': { input: z.object({ id: z.number().int().positive().nullable() }), output: null as unknown as void },
+  'jobs:delete': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as void },
+  'jobs:readDocument': {
+    input: z.undefined(),
+    output: null as unknown as { cancelled: true } | { fileName: string; text: string }
+  },
+  /* ---- AI ---- */
+  'ai:validateKey': { input: z.undefined(), output: null as unknown as { ok: true } | { ok: false; reason: string } },
+  'ai:ask': {
+    input: z.object({
+      question: z.string().trim().min(2).max(4000),
+      mode: AnswerModeSchema.optional(),
+      category: z.enum(['behavioural', 'technical', 'motivational', 'situational', 'experience', 'closing', 'general']).optional(),
+      isFollowUp: z.boolean().default(false),
+      segmentId: z.number().int().positive().nullable().default(null)
+    }),
+    output: null as unknown as { answerId: string | null }
+  },
+  'ai:cancel': { input: z.object({ answerId: z.string().uuid() }), output: null as unknown as void },
+  'ai:mockQuestions': {
+    input: z.object({ count: z.number().int().min(1).max(20), focus: z.string().max(200).default('') }),
+    output: null as unknown as { question: string; category: string }[]
+  },
+  'ai:evaluate': { input: z.object({ sessionId: z.number().int().positive() }), output: null as unknown as unknown },
+  /* ---- history & data ---- */
+  'history:list': { input: z.undefined(), output: null as unknown as Record<string, unknown>[] },
+  'history:get': {
+    input: z.object({ id: z.number().int().positive() }),
+    output: null as unknown as {
+      session: Record<string, unknown>
+      segments: Record<string, unknown>[]
+      answers: Record<string, unknown>[]
+      latency: { transcriptionMs: number | null; firstTokenMs: number | null; totalMs: number | null; n: number }
+    }
+  },
+  'history:export': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as { cancelled: true } | { savedTo: string } },
+  'interview:addPrompt': {
+    input: z.object({ text: z.string().trim().min(2).max(2000), index: z.number().int().min(0).max(100) }),
+    output: null as unknown as { segmentId: number }
+  },
+  'window:setAlwaysOnTop': { input: z.object({ on: z.boolean() }), output: null as unknown as void },
+  'history:delete': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as void },
+  'data:export': { input: z.undefined(), output: null as unknown as { cancelled: true } | { savedTo: string } },
+  'data:deleteAll': {
+    input: z.object({ confirm: z.literal('DELETE'), scope: z.enum(['history', 'knowledge', 'everything']) }),
+    output: null as unknown as void
+  },
+  'stats:dashboard': {
+    input: z.undefined(),
+    output: null as unknown as {
+      sessions: number
+      liveSessions: number
+      mockSessions: number
+      questionsDetected: number
+      answersGenerated: number
+      kb: { pending: number; verified: number; rejected: number; byKind: Record<string, number> }
+      latency: { transcriptionMs: number | null; firstTokenMs: number | null; totalMs: number | null; n: number }
+      recent: Record<string, unknown>[]
+      activeJob: JobProfile | null
+      keys: { deepgram: boolean; anthropic: boolean }
+      dbSizeBytes: number
+      documents: number
+    }
+  },
+  'window:compact': { input: z.object({ open: z.boolean() }), output: null as unknown as void },
   'audio:recordDiagnostic': {
     input: z.object({ seconds: z.number().int().min(1).max(15) }),
     output: null as unknown as { savedTo: string[] } | { cancelled: true }
@@ -176,7 +306,10 @@ export const InvokeChannels = {
 } as const
 
 export type InvokeChannel = keyof typeof InvokeChannels
-export type InvokeInput<C extends InvokeChannel> = z.infer<(typeof InvokeChannels)[C]['input']>
+/** Parsed payload as handlers in main receive it (defaults applied). */
+export type InvokeInput<C extends InvokeChannel> = z.output<(typeof InvokeChannels)[C]['input']>
+/** Payload as callers send it (fields with defaults are optional). */
+export type InvokeArgs<C extends InvokeChannel> = z.input<(typeof InvokeChannels)[C]['input']>
 export type InvokeOutput<C extends InvokeChannel> = (typeof InvokeChannels)[C]['output']
 
 /* ---------- fire-and-forget channels (ipcRenderer.send) ---------- */

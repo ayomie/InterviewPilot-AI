@@ -5,7 +5,8 @@ import type { z } from 'zod'
 import type { SendChannels } from '@shared/ipc'
 
 export interface SenderPolicy {
-  window: () => WebContents | null
+  /** All of our own windows (main and compact). */
+  windows: () => WebContents[]
   devServerUrl: string | undefined
   indexFileUrl: string
 }
@@ -17,8 +18,7 @@ export function setSenderPolicy(p: SenderPolicy): void {
 
 function trusted(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   if (!policy) return false
-  const wc = policy.window()
-  if (!wc || e.sender !== wc) return false
+  if (!policy.windows().includes(e.sender)) return false
   const frame = e.senderFrame
   if (!frame || frame.parent !== null) return false // top-level frame only
   return isTrustedSenderUrl(frame.url, policy.devServerUrl, policy.indexFileUrl)

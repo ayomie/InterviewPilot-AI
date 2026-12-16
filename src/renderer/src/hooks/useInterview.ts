@@ -175,6 +175,44 @@ export async function stopInterview(): Promise<number | null> {
   set({ state: r })
   return r.endedSessionId
 }
+/** Load what has already happened in the running session (used by the compact window). */
+export async function seedFromActiveSession(): Promise<void> {
+  ensureSubscribed()
+  const state = await invoke('interview:state')
+  set({ state })
+  if (!state.sessionId) return
+  const h = await invoke('history:get', { id: state.sessionId })
+  const turns: TranscriptEvent[] = h.segments.map((s) => ({
+    turnKey: (s['turn_key'] as string) ?? `seg-${s['id']}`,
+    source: (s['source'] as 'system' | 'mic') ?? 'system',
+    speaker: s['speaker'] as 'interviewer' | 'me',
+    status: 'final',
+    text: s['text'] as string,
+    startMs: (s['start_ms'] as number) ?? 0,
+    endMs: (s['end_ms'] as number) ?? 0,
+    segmentId: s['id'] as number,
+    question: s['question_json'] ? JSON.parse(s['question_json'] as string) : undefined
+  }))
+  const answers: AnswerView[] = h.answers
+    .filter((a) => a['status'] === 'complete')
+    .map((a) => ({
+      answerId: `db-${a['id']}`,
+      question: a['question'] as string,
+      mode: a['mode'] as AnswerView['mode'],
+      category: (a['category'] as AnswerView['category']) ?? 'general',
+      isFollowUp: false,
+      text: (a['answer'] as string) ?? '',
+      status: 'done',
+      model: (a['model'] as string) ?? '',
+      evidence: a['evidence_json'] ? (JSON.parse(a['evidence_json'] as string).refs ?? []) : [],
+      noEvidence: false,
+      segmentId: (a['segment_id'] as number) ?? null,
+      firstTokenMs: (a['first_token_ms'] as number) ?? undefined
+    }))
+  const seen = new Set(store.turns.map((t) => t.turnKey))
+  set({ turns: [...turns.filter((t) => !seen.has(t.turnKey)), ...store.turns].sort((a, b) => a.startMs - b.startMs), answers: [...answers, ...store.answers] })
+}
+
 export function clearInterviewError() {
   set({ error: null })
 }

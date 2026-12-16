@@ -1,4 +1,4 @@
-import type { AudioFrame, InvokeChannel, InvokeInput, InvokeOutput } from '@shared/ipc'
+import type { AudioFrame, InvokeArgs, InvokeChannel, InvokeOutput } from '@shared/ipc'
 import type { AppEvent } from '@shared/events'
 
 interface Bridge {
@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-type Args<C extends InvokeChannel> = InvokeInput<C> extends undefined ? [] : [InvokeInput<C>]
+type Args<C extends InvokeChannel> = InvokeArgs<C> extends undefined ? [] : [InvokeArgs<C>]
 
 export function invoke<C extends InvokeChannel>(channel: C, ...args: Args<C>): Promise<InvokeOutput<C>> {
   return window.api.invoke(channel, args[0]) as Promise<InvokeOutput<C>>

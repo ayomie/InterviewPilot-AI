@@ -162,6 +162,15 @@ export class TranscriptionService implements AudioSink {
     if (st) this.emitStatus(st)
   }
 
+  /**
+   * Text played through the speakers by the app itself (mock interview questions read
+   * aloud). A mic turn that repeats it within 60 s is treated as echo, not the user's answer.
+   */
+  noteSpokenPrompt(text: string): void {
+    this.recent.push({ source: 'system', text, startMs: 0, endMs: 0, at: this.now() + 50000 })
+    if (this.recent.length > 20) this.recent.shift()
+  }
+
   private analyse(text: string, endMs: number, commit: boolean) {
     const prev = this.lastQuestion
     const q = analyseQuestion(text, prev?.text, prev ? (endMs - prev.endMs) / 1000 : Infinity)

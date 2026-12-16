@@ -13,7 +13,7 @@ describe('AppDatabase', () => {
     const a = new AppDatabase(path)
     expect(a.schemaVersion).toBe(MIGRATIONS.length)
     const tables = a.tableNames()
-    for (const t of ['profile', 'cv_documents', 'experiences', 'projects', 'job_profiles', 'interview_sessions', 'transcript_segments', 'answers', 'consent_log', 'settings']) {
+    for (const t of ['profile', 'documents', 'kb_items', 'kb_fts', 'usage_log', 'job_profiles', 'interview_sessions', 'transcript_segments', 'answers', 'consent_log', 'settings']) {
       expect(tables).toContain(t)
     }
     a.close()

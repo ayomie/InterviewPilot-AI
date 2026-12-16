@@ -126,6 +126,94 @@ export const MIGRATIONS: string[] = [
     detail TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  `,
+  /* 3: knowledge base */ `
+  DROP TABLE cv_documents;
+  DROP TABLE experiences;
+  DROP TABLE projects;
+  CREATE TABLE documents (
+    id INTEGER PRIMARY KEY,
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('cv', 'job_description', 'person_spec', 'evidence', 'other')),
+    size_bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    extracted_text TEXT NOT NULL,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX idx_documents_sha ON documents(sha256);
+  CREATE TABLE kb_items (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    organisation TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL DEFAULT '',
+    end_date TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    star_json TEXT,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    experience_type TEXT NOT NULL DEFAULT 'unspecified' CHECK (experience_type IN ('practical', 'theoretical', 'unspecified')),
+    profiles_json TEXT NOT NULL DEFAULT '["general"]',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'rejected')),
+    needs_details INTEGER NOT NULL DEFAULT 0,
+    source_document_id INTEGER REFERENCES documents(id) ON DELETE SET NULL,
+    job_profile_id INTEGER REFERENCES job_profiles(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_kb_status ON kb_items(status, kind);
+  CREATE VIRTUAL TABLE kb_fts USING fts5(
+    title, organisation, role, body, tags,
+    content = 'kb_items', content_rowid = 'id', tokenize = 'porter unicode61'
+  );
+  CREATE TRIGGER kb_ai AFTER INSERT ON kb_items BEGIN
+    INSERT INTO kb_fts(rowid, title, organisation, role, body, tags)
+    VALUES (new.id, new.title, new.organisation, new.role, new.body || ' ' || COALESCE(new.star_json, ''), new.tags_json);
+  END;
+  CREATE TRIGGER kb_ad AFTER DELETE ON kb_items BEGIN
+    INSERT INTO kb_fts(kb_fts, rowid, title, organisation, role, body, tags)
+    VALUES ('delete', old.id, old.title, old.organisation, old.role, old.body || ' ' || COALESCE(old.star_json, ''), old.tags_json);
+  END;
+  CREATE TRIGGER kb_au AFTER UPDATE ON kb_items BEGIN
+    INSERT INTO kb_fts(kb_fts, rowid, title, organisation, role, body, tags)
+    VALUES ('delete', old.id, old.title, old.organisation, old.role, old.body || ' ' || COALESCE(old.star_json, ''), old.tags_json);
+    INSERT INTO kb_fts(rowid, title, organisation, role, body, tags)
+    VALUES (new.id, new.title, new.organisation, new.role, new.body || ' ' || COALESCE(new.star_json, ''), new.tags_json);
+  END;
+  ALTER TABLE job_profiles ADD COLUMN sector TEXT NOT NULL DEFAULT 'technology';
+  ALTER TABLE job_profiles ADD COLUMN person_spec TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN employer_research TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN interview_date TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN stage TEXT NOT NULL DEFAULT '';
+  `,
+  /* 4: project/role details, job metadata */ `
+  ALTER TABLE kb_items ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE job_profiles ADD COLUMN location TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN band TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN deadline TEXT NOT NULL DEFAULT '';
+  ALTER TABLE job_profiles ADD COLUMN status TEXT NOT NULL DEFAULT 'preparing';
+  DROP TRIGGER kb_ai;
+  DROP TRIGGER kb_ad;
+  DROP TRIGGER kb_au;
+  CREATE TRIGGER kb_ai AFTER INSERT ON kb_items BEGIN
+    INSERT INTO kb_fts(rowid, title, organisation, role, body, tags)
+    VALUES (new.id, new.title, new.organisation, new.role, new.body || ' ' || COALESCE(new.star_json, '') || ' ' || new.extra_json, new.tags_json);
+  END;
+  CREATE TRIGGER kb_ad AFTER DELETE ON kb_items BEGIN
+    INSERT INTO kb_fts(kb_fts, rowid, title, organisation, role, body, tags)
+    VALUES ('delete', old.id, old.title, old.organisation, old.role, old.body || ' ' || COALESCE(old.star_json, '') || ' ' || old.extra_json, old.tags_json);
+  END;
+  CREATE TRIGGER kb_au AFTER UPDATE ON kb_items BEGIN
+    INSERT INTO kb_fts(kb_fts, rowid, title, organisation, role, body, tags)
+    VALUES ('delete', old.id, old.title, old.organisation, old.role, old.body || ' ' || COALESCE(old.star_json, '') || ' ' || old.extra_json, old.tags_json);
+    INSERT INTO kb_fts(rowid, title, organisation, role, body, tags)
+    VALUES (new.id, new.title, new.organisation, new.role, new.body || ' ' || COALESCE(new.star_json, '') || ' ' || new.extra_json, new.tags_json);
+  END;
+  INSERT INTO kb_fts(kb_fts) VALUES ('delete-all');
+  INSERT INTO kb_fts(rowid, title, organisation, role, body, tags)
+    SELECT id, title, organisation, role, body || ' ' || COALESCE(star_json, '') || ' ' || extra_json, tags_json FROM kb_items;
   `
 ]
 

@@ -102,6 +102,52 @@ export class InterviewRepo {
     return Number(r.lastInsertRowid)
   }
 
+  createAnswer(a: { sessionId: number | null; segmentId: number | null; question: string; mode: string; category: string; model: string }): number {
+    const r = this.db
+      .prepare("INSERT INTO answers (session_id, segment_id, question, mode, category, model, status) VALUES (?, ?, ?, ?, ?, ?, 'streaming')")
+      .run(a.sessionId, a.segmentId, a.question, a.mode, a.category, a.model)
+    return Number(r.lastInsertRowid)
+  }
+
+  finishAnswer(
+    id: number,
+    f: { status: 'complete' | 'cancelled' | 'error'; answer: string; inputTokens?: number; outputTokens?: number; firstTokenMs?: number; totalMs?: number; evidence?: unknown; error?: string; segmentId?: number | null; question?: string }
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE answers SET status=?, answer=?, input_tokens=?, output_tokens=?, first_token_ms=?, total_ms=?, evidence_json=?, error=?,
+         segment_id=COALESCE(?, segment_id), question=COALESCE(?, question) WHERE id=?`
+      )
+      .run(
+        f.status,
+        f.answer,
+        f.inputTokens ?? null,
+        f.outputTokens ?? null,
+        f.firstTokenMs ?? null,
+        f.totalMs ?? null,
+        f.evidence ? JSON.stringify(f.evidence) : null,
+        f.error ?? null,
+        f.segmentId ?? null,
+        f.question ?? null,
+        id
+      )
+  }
+
+  answers(sessionId: number): Record<string, unknown>[] {
+    return this.db.prepare('SELECT * FROM answers WHERE session_id = ? ORDER BY id').all(sessionId) as Record<string, unknown>[]
+  }
+
+  latencyStats(sessionId?: number): { transcriptionMs: number | null; firstTokenMs: number | null; totalMs: number | null; n: number } {
+    const where = sessionId ? 'WHERE session_id = ?' : ''
+    const args = sessionId ? [sessionId] : []
+    const t = this.db.prepare(`SELECT AVG(latency_ms) AS v FROM transcript_segments ${where ? where + ' AND' : 'WHERE'} latency_ms IS NOT NULL`).get(...args) as { v: number | null }
+    const a = this.db
+      .prepare(`SELECT AVG(first_token_ms) AS f, AVG(total_ms) AS t, COUNT(*) AS n FROM answers ${where ? where + " AND" : 'WHERE'} status = 'complete'`)
+      .get(...args) as { f: number | null; t: number | null; n: number }
+    const r = (v: number | null) => (v === null ? null : Math.round(v))
+    return { transcriptionMs: r(t.v), firstTokenMs: r(a.f), totalMs: r(a.t), n: a.n }
+  }
+
   get(id: number): InterviewRow | undefined {
     return this.db.prepare('SELECT * FROM interview_sessions WHERE id = ?').get(id) as InterviewRow | undefined
   }
