@@ -6,6 +6,7 @@ import { Badge, Button, Card, Chips, cx, Empty, formatDuration, LevelBars, Notic
 import { pauseInterview, resumeInterview, startInterview, stopInterview, useInterview } from '../hooks/useInterview'
 import { act, navigate, toast, useLoad, useRoute, useSettings } from '../lib/store'
 import { useCaptureLevels, useTicker } from './LiveInterview'
+import { CoachPanel, ViewModeBar } from '../components/FocusLayout'
 
 type Q = { question: string; category: string }
 
@@ -34,7 +35,7 @@ export default function MockInterview() {
   const [questions, setQuestions] = useState<Q[] | null>(null)
   const [idx, setIdx] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'guide' | 'notes' | 'mine'>('guide')
+  const [tab, setTab] = useState<'notes' | 'mine'>('mine')
   const [notes, setNotes] = useState('')
   const [qStart, setQStart] = useState(0)
   const running = iv.state.status !== 'idle' && iv.state.kind === 'mock'
@@ -48,7 +49,7 @@ export default function MockInterview() {
   async function present(q: Q, i: number) {
     await invoke('interview:addPrompt', { text: q.question, index: i })
     setQStart(Date.now())
-    setTab('guide')
+    setTab('mine')
     if (readAloud) speak(q.question)
   }
 
@@ -149,8 +150,8 @@ export default function MockInterview() {
           </Card>
         </div>
       ) : (
-        <div className="grid grid-cols-[1fr_420px] gap-6">
-          <div className="space-y-5">
+        <div className="relative min-h-[calc(100vh-12rem)]">
+          <div className="w-[58%] space-y-5">
             <div className="flex items-center gap-4 rounded-2xl border border-line bg-card px-5 py-4">
               <span className="font-semibold">Interview Progress</span>
               <Progress value={((idx + 1) / questions!.length) * 100} className="flex-1" />
@@ -184,29 +185,8 @@ export default function MockInterview() {
                 <Button variant="danger" icon="stop" loading={busy} onClick={end}>End Interview</Button>
               </div>
             </Card>
-          </div>
-          <div className="space-y-4">
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'guide', label: 'AI Guidance', icon: 'sparkles' }, { id: 'notes', label: 'Notes', icon: 'edit' }, { id: 'mine', label: 'My Answer', icon: 'mic' }]} />
-            {tab === 'guide' && (
-              <Card title="Suggested answer" icon="layers">
-                {suggestion ? (
-                  <AnswerCard a={suggestion} />
-                ) : (
-                  <div className="space-y-3 text-sm text-muted">
-                    <p>Try answering first. When you want help, generate a suggested answer built only from your verified evidence.</p>
-                    <Button
-                      icon="sparkles"
-                      onClick={async () => {
-                        const r = await act(() => invoke('ai:ask', { question: q.question, mode: q.category === 'behavioural' ? 'star' : q.category === 'technical' ? 'technical' : 'talking_points' }))
-                        if (r && !r.value.answerId) toast('Already answered', 'info')
-                      }}
-                    >
-                      Show suggested answer
-                    </Button>
-                  </div>
-                )}
-              </Card>
-            )}
+            <div className="flex justify-end"><ViewModeBar /></div>
+            <Tabs value={tab} onChange={setTab} tabs={[{ id: 'mine', label: 'My Answer', icon: 'mic' }, { id: 'notes', label: 'Notes', icon: 'edit' }]} />
             {tab === 'notes' && (
               <Card title="Notes" icon="edit">
                 <TextArea rows={10} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Jot down points to remember. Notes are not saved after the session." />
@@ -218,6 +198,24 @@ export default function MockInterview() {
               </Card>
             )}
           </div>
+            <CoachPanel status={iv.state.status} title="AI Guidance" variant="mock">
+                {suggestion ? (
+                  <AnswerCard a={suggestion} fontSize={settings?.['ui.coachFont']} />
+                ) : (
+                  <div className="space-y-3 text-sm text-muted">
+                    <p>Try answering first. When you want help, generate a suggested answer built only from your verified evidence.</p>
+                    <Button
+                      icon="sparkles"
+                      onClick={async () => {
+                        const r = await act(() => invoke('ai:ask', { question: q.question, mode: settings?.['ui.coachBullets'] ? 'talking_points' : q.category === 'behavioural' ? 'star' : q.category === 'technical' ? 'technical' : 'talking_points' }))
+                        if (r && !r.value.answerId) toast('Already answered', 'info')
+                      }}
+                    >
+                      Show suggested answer
+                    </Button>
+                  </div>
+                )}
+            </CoachPanel>
         </div>
       )}
     </>

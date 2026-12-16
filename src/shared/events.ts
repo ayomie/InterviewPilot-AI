@@ -14,6 +14,7 @@ export interface InterviewState {
 
 export type AppEvent =
   | { type: 'transcript'; payload: TranscriptEvent }
+  | { type: 'settings'; payload: import('./ipc').Settings }
   | { type: 'speaker-changed'; payload: { segmentId: number; speaker: 'interviewer' | 'me' } }
   | { type: 'transcription-status'; payload: TranscriptionStatus }
   | { type: 'interview-state'; payload: InterviewState }

@@ -43,7 +43,29 @@ export const SettingsSchema = z.object({
   'kb.seeded': z.boolean(),
   'profile.name': z.string().max(120),
   /** Use Claude (instead of the offline parser) to extract CV details. */
-  'ai.cvExtraction': z.boolean()
+  'ai.cvExtraction': z.boolean(),
+  /** Live Interview viewing mode. */
+  'ui.viewMode': z.enum(['standard', 'transparent', 'compact']),
+  /** Whole-window opacity in Transparent and Compact Focus modes (BrowserWindow.setOpacity). */
+  'ui.windowOpacity': z.number().min(0.4).max(1),
+  /** Background opacity of panels in Transparent and Compact Focus modes. */
+  'ui.panelOpacity': z.number().min(0.2).max(1),
+  /** Background opacity of the coaching panel, independent of other panels. */
+  'ui.coachOpacity': z.number().min(0.2).max(1),
+  'ui.alwaysOnTop': z.boolean(),
+  'ui.compactOnTop': z.boolean(),
+  'ui.sidebarCollapsed': z.boolean(),
+  'ui.audioCollapsed': z.boolean(),
+  'ui.transcriptCollapsed': z.boolean(),
+  /** Coaching panel position and size as fractions of the page; null = default. */
+  'ui.coachRect': z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.05).max(1), h: z.number().min(0.05).max(1) }).nullable(),
+  /** Same, for the coaching panel in Mock Interview. */
+  'ui.mockCoachRect': z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.05).max(1), h: z.number().min(0.05).max(1) }).nullable(),
+  'ui.coachFont': z.number().int().min(12).max(28),
+  'ui.compactFont': z.number().int().min(12).max(28),
+  /** Ask for short bullet-point answers during live and mock sessions. */
+  'ui.coachBullets': z.boolean(),
+  'ui.compactBounds': z.object({ x: z.number().int(), y: z.number().int(), w: z.number().int().min(200), h: z.number().int().min(200) }).nullable()
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export type SettingKey = keyof Settings
@@ -69,7 +91,22 @@ export const DEFAULT_SETTINGS: Settings = {
   'onboarding.completed': false,
   'kb.seeded': false,
   'profile.name': '',
-  'ai.cvExtraction': false
+  'ai.cvExtraction': false,
+  'ui.viewMode': 'standard',
+  'ui.windowOpacity': 1,
+  'ui.panelOpacity': 0.75,
+  'ui.coachOpacity': 0.85,
+  'ui.alwaysOnTop': false,
+  'ui.compactOnTop': true,
+  'ui.sidebarCollapsed': false,
+  'ui.audioCollapsed': false,
+  'ui.transcriptCollapsed': false,
+  'ui.coachRect': null,
+  'ui.mockCoachRect': null,
+  'ui.coachFont': 16,
+  'ui.compactFont': 16,
+  'ui.coachBullets': false,
+  'ui.compactBounds': null
 }
 
 export const MediaAccessStatus = z.enum([
@@ -307,6 +344,8 @@ export const InvokeChannels = {
     }
   },
   'window:compact': { input: z.object({ open: z.boolean() }), output: null as unknown as void },
+  /** Reset layout preferences (panel position, size, collapsed panels, fonts, opacity). */
+  'ui:resetLayout': { input: z.undefined(), output: null as unknown as Settings },
   'audio:recordDiagnostic': {
     input: z.object({ seconds: z.number().int().min(1).max(15) }),
     output: null as unknown as { savedTo: string[] } | { cancelled: true }

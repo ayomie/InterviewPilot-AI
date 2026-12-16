@@ -76,9 +76,24 @@ function useEngineStatus() {
   return s
 }
 
+/** Reflect appearance settings on <html> so CSS can switch surfaces to RGBA. */
+function useAppearance(isCompact: boolean) {
+  const settings = useSettings()
+  useEffect(() => {
+    if (!settings) return
+    const el = document.documentElement
+    const seeThrough = isCompact || settings['ui.viewMode'] === 'transparent'
+    if (seeThrough) el.setAttribute('data-see-through', '')
+    else el.removeAttribute('data-see-through')
+    el.style.setProperty('--panel-alpha', String(settings['ui.panelOpacity']))
+    el.style.setProperty('--coach-alpha', String(settings['ui.coachOpacity']))
+  }, [isCompact, settings])
+}
+
 export default function App() {
   const isCompact = window.location.hash === '#compact'
   const settings = useSettings()
+  useAppearance(isCompact)
   const [splashDone, setSplashDone] = useState(isCompact)
   const engine = useEngineStatus()
   useEffect(() => {

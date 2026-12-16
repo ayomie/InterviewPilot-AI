@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Icon, Logo, type IconName } from './icons'
 import { cx, StatusDot } from './ui'
-import { navigate, useRoute, useToasts, type PageId } from '../lib/store'
+import { navigate, updateSetting, useRoute, useSettings, useToasts, type PageId } from '../lib/store'
 import { useInterview } from '../hooks/useInterview'
 
 const NAV: ({ id: PageId; label: string; icon: IconName } | 'sep')[] = [
@@ -41,14 +41,24 @@ export function Shell({ children, engine }: { children: ReactNode; engine: { rea
   const iv = useInterview()
   const current = PARENT[route.page] ?? route.page
   const live = iv.state.status === 'active' || iv.state.status === 'paused'
+  const settings = useSettings()
+  const collapsed = !!settings?.['ui.sidebarCollapsed']
   return (
     <div className="flex h-screen">
-      <aside className="flex w-[260px] shrink-0 flex-col border-r border-line bg-panel">
+      <aside className={cx('flex shrink-0 flex-col border-r border-line bg-panel transition-[width] duration-200', collapsed ? 'w-[72px]' : 'w-[260px]')}>
         <div className="drag h-9 shrink-0" />
-        <div className="px-6 pb-5">
-          <Brand />
+        <div className={cx('relative flex items-center pb-5', collapsed ? 'flex-col gap-3 px-2' : 'px-6')}>
+          {collapsed ? <Logo size={34} /> : <Brand />}
+          <button
+            onClick={() => updateSetting('ui.sidebarCollapsed', !collapsed)}
+            className={cx('no-drag grid size-7 place-items-center rounded-lg text-muted hover:bg-elevated hover:text-ink', !collapsed && 'absolute -top-7 right-3')}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={18} />
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3" aria-label="Main">
+        <nav className={cx('flex-1 overflow-y-auto', collapsed ? 'px-2' : 'px-3')} aria-label="Main">
           {NAV.map((n, i) =>
             n === 'sep' ? (
               <div key={i} className="mx-3 my-3 border-t border-line" />
@@ -56,20 +66,26 @@ export function Shell({ children, engine }: { children: ReactNode; engine: { rea
               <button
                 key={n.id}
                 onClick={() => navigate(n.id)}
+                title={collapsed ? n.label : undefined}
+                aria-label={n.label}
                 aria-current={current === n.id ? 'page' : undefined}
                 className={cx(
-                  'mb-0.5 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] transition-colors',
+                  'relative mb-0.5 flex w-full items-center gap-3 rounded-xl py-2.5 text-[15px] transition-colors',
+                  collapsed ? 'justify-center px-0' : 'px-3.5',
                   current === n.id ? 'bg-primary/90 font-semibold text-white' : 'text-ink/85 hover:bg-elevated'
                 )}
               >
                 <Icon name={n.icon} size={19} />
-                <span className="flex-1 text-left">{n.label}</span>
-                {n.id === 'live' && live && <StatusDot tone={iv.state.status === 'active' ? 'danger' : 'warning'} />}
+                {!collapsed && <span className="flex-1 text-left">{n.label}</span>}
+                {n.id === 'live' && live && <span className={collapsed ? 'absolute top-1.5 right-1.5' : ''}><StatusDot tone={iv.state.status === 'active' ? 'danger' : 'warning'} /></span>}
               </button>
             )
           )}
         </nav>
-        <div className="p-4">
+        <div className={cx('p-4', collapsed && 'flex justify-center px-2')}>
+          {collapsed ? (
+            <span title={`AI Engine: ${engine.ready ? 'Ready' : 'Setup needed'}`}><StatusDot tone={engine.ready ? 'success' : 'warning'} /></span>
+          ) : (
           <div className="rounded-2xl border border-line bg-card p-4">
             <div className="flex items-center gap-2.5">
               <StatusDot tone={engine.ready ? 'success' : 'warning'} />
@@ -78,6 +94,7 @@ export function Shell({ children, engine }: { children: ReactNode; engine: { rea
             </div>
             <p className="mt-2 text-xs leading-relaxed text-muted">{engine.detail}</p>
           </div>
+          )}
         </div>
       </aside>
       <main className="relative min-w-0 flex-1 overflow-y-auto">

@@ -182,7 +182,7 @@ export class AnswerEngine {
   async generate(req: AnswerRequest): Promise<string | null> {
     if (this.isDuplicate(req)) return null
     const st = this.deps.settings()
-    const mode: AnswerMode = req.mode ?? autoMode(req.category, st['ai.defaultMode'])
+    const mode: AnswerMode = req.mode ?? (st['ui.coachBullets'] ? 'talking_points' : autoMode(req.category, st['ai.defaultMode']))
     req.mode = mode
     const model = modelFor(mode, st['ai.fastModel'], st['ai.deepModel'])
     const profile = st['ai.activeProfile'] as ProfileKey

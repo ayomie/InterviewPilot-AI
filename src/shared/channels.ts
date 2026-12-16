@@ -52,6 +52,7 @@ export const INVOKE_CHANNEL_NAMES = [
   'data:deleteAll',
   'stats:dashboard',
   'window:compact',
+  'ui:resetLayout',
   'kb:importBytes',
   'jobs:match',
   'jobs:researchEmployer',

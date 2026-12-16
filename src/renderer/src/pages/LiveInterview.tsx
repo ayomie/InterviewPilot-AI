@@ -7,7 +7,8 @@ import { Badge, Button, Card, cx, Empty, formatDuration, IconButton, LevelBars, 
 import { plural } from '../components/ui'
 import { clearInterviewError, pauseInterview, resumeInterview, sharedCapture, stopInterview, useInterview } from '../hooks/useInterview'
 import { useAudioDevices } from '../hooks/useAudio'
-import { navigate } from '../lib/store'
+import { navigate, updateSetting, useSettings } from '../lib/store'
+import { CoachPanel, Collapsible, ViewModeBar } from '../components/FocusLayout'
 
 export function useTicker(ms = 1000): number {
   const [now, setNow] = useState(Date.now())
@@ -85,6 +86,9 @@ export default function LiveInterview() {
   const sys = iv.statuses['system']
   const mic = iv.statuses['mic']
   const elapsed = iv.state.startedAt ? now - iv.state.startedAt : 0
+  const settings = useSettings()
+  const font = settings?.['ui.coachFont'] ?? 16
+  const openArea = useRef<HTMLDivElement>(null)
 
   async function stop() {
     setStopping(true)
@@ -107,80 +111,82 @@ export default function LiveInterview() {
 
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col gap-4">
-      <div className="grid min-h-0 flex-1 grid-cols-[290px_1fr_1fr] gap-4">
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-          <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4">
-            <StatusDot tone={active ? 'danger' : paused ? 'warning' : 'muted'} />
-            <div>
-              <div className="text-lg font-semibold">Live Interview</div>
-              <div className="text-sm text-muted">{active ? 'Listening and analysing in real time' : paused ? 'Paused: no audio is being sent' : 'Not running'}</div>
+      <div className="relative min-h-0 flex-1">
+        <div className="flex h-full gap-4">
+          <Collapsible collapsed={!!settings?.['ui.audioCollapsed']} onToggle={() => updateSetting('ui.audioCollapsed', !settings?.['ui.audioCollapsed'])} title="Audio & Permissions" icon="speaker" className="w-[260px] shrink-0">
+            <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto">
+              <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4 pr-10">
+                <StatusDot tone={active ? 'danger' : paused ? 'warning' : 'muted'} />
+                <div>
+                  <div className="text-lg font-semibold">Live Interview</div>
+                  <div className="text-sm text-muted">{active ? 'Listening and analysing in real time' : paused ? 'Paused: no audio is being sent' : 'Not running'}</div>
+                </div>
+              </div>
+              <Card title="Audio & Permissions" bodyClass="space-y-3">
+                {statusRow('System Audio', 'Meeting audio (Teams, Zoom, browser)', 'speaker', iv.state.sources.includes('system'), sys)}
+                {statusRow('Microphone', 'Your voice', 'mic', iv.state.sources.includes('mic'), mic)}
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted">Microphone permission</span>
+                  <span className={dev.perm?.microphone === 'granted' ? 'text-success' : 'text-warning'}>{dev.perm?.microphone ?? '…'}</span>
+                </div>
+                <div className="pt-1">
+                  <div className="mb-2 text-sm font-semibold">Audio Levels</div>
+                  <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted">System</span><LevelBars rms={levels.system?.rms} /></div>
+                  <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted">Mic (Candidate)</span><LevelBars rms={levels.mic?.rms} /></div>
+                </div>
+                <Button size="sm" variant="ghost" icon="sliders" onClick={() => navigate('audio')} disabled={live}>Audio configuration</Button>
+              </Card>
+              <div className="rounded-2xl border border-accent/30 bg-primary/10 p-4 text-sm">
+                <div className="mb-1 flex items-center gap-2 font-semibold"><Icon name="shieldCheck" className="text-accent" />Privacy & Consent</div>
+                <p className="text-ink/80">Audio is streamed to Deepgram for transcription and never saved. Questions and the relevant verified evidence are sent to Claude. Transcripts stay on this Mac.</p>
+              </div>
             </div>
-          </div>
-          <Card title="Audio & Permissions" bodyClass="space-y-3">
-            {statusRow('System Audio', 'Meeting audio (Teams, Zoom, browser)', 'speaker', iv.state.sources.includes('system'), sys)}
-            {statusRow('Microphone', 'Your voice', 'mic', iv.state.sources.includes('mic'), mic)}
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted">Microphone permission</span>
-              <span className={dev.perm?.microphone === 'granted' ? 'text-success' : 'text-warning'}>{dev.perm?.microphone ?? '…'}</span>
-            </div>
-            <div className="pt-1">
-              <div className="mb-2 text-sm font-semibold">Audio Levels</div>
-              <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted">System</span><LevelBars rms={levels.system?.rms} /></div>
-              <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted">Mic (Candidate)</span><LevelBars rms={levels.mic?.rms} /></div>
-            </div>
-            <Button size="sm" variant="ghost" icon="sliders" onClick={() => navigate('audio')} disabled={live}>Audio configuration</Button>
-          </Card>
-          <div className="rounded-2xl border border-accent/30 bg-primary/10 p-4 text-sm">
-            <div className="mb-1 flex items-center gap-2 font-semibold"><Icon name="shieldCheck" className="text-accent" />Privacy & Consent</div>
-            <p className="text-ink/80">Audio is streamed to Deepgram for transcription and never saved. Questions and the relevant verified evidence are sent to Claude. Transcripts stay on this Mac.</p>
-          </div>
+          </Collapsible>
+
+          {/* Open area: in Transparent mode the meeting shows through here. */}
+          <div ref={openArea} className="min-w-0 flex-1" />
+
+          <Collapsible collapsed={!!settings?.['ui.transcriptCollapsed']} onToggle={() => updateSetting('ui.transcriptCollapsed', !settings?.['ui.transcriptCollapsed'])} title="Live Transcription" icon="file" className="w-[340px] shrink-0">
+            <section className="flex h-full min-h-0 flex-col rounded-2xl border border-line bg-card">
+              <div className="flex items-center justify-between gap-2 px-5 pt-4 pr-12">
+                <div className="flex items-center gap-3">
+                  <Icon name="file" size={22} className="text-accent" />
+                  <div><div className="text-lg font-semibold">Live Transcription</div><div className="text-sm text-muted">Real-time conversation</div></div>
+                </div>
+                {live && <Badge tone={active ? 'success' : 'warning'}>{active ? 'Live' : 'Paused'} · {formatDuration(elapsed)}</Badge>}
+              </div>
+              <Waveform active={active && (levels.system?.peak ?? 0) > 0.003} className="mx-5 my-2" />
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+                {iv.turns.length === 0 ? (
+                  <Empty icon="chat" title={live ? 'Waiting for speech…' : 'No interview running'} action={!live ? <Button icon="play" onClick={() => navigate('setup')}>Set up an interview</Button> : undefined}>
+                    {live ? 'The transcript appears here as people speak.' : 'Start from Interview Setup, where you confirm consent and choose your audio.'}
+                  </Empty>
+                ) : (
+                  <TranscriptList turns={iv.turns} startedAt={iv.state.startedAt} />
+                )}
+              </div>
+              <div className="flex items-center gap-2 border-t border-line px-5 py-3 text-sm">
+                <StatusDot tone={active ? 'success' : 'muted'} />
+                <span className="font-medium">{active ? 'Listening…' : paused ? 'Paused' : 'Idle'}</span>
+                <span className="truncate text-muted">{active ? `Deepgram ${sys?.model ?? mic?.model ?? ''}` : ''}</span>
+              </div>
+            </section>
+          </Collapsible>
         </div>
 
-        <section className="flex min-h-0 flex-col rounded-2xl border border-line bg-card">
-          <div className="flex items-center justify-between px-5 pt-4">
-            <div className="flex items-center gap-3">
-              <Icon name="file" size={22} className="text-accent" />
-              <div><div className="text-lg font-semibold">Live Transcription</div><div className="text-sm text-muted">Real-time conversation from your interview</div></div>
-            </div>
-            {live && <Badge tone={active ? 'success' : 'warning'}>{active ? 'In Progress' : 'Paused'} · {formatDuration(elapsed)}</Badge>}
-          </div>
-          <Waveform active={active && (levels.system?.peak ?? 0) > 0.003} className="mx-5 my-2" />
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-            {iv.turns.length === 0 ? (
-              <Empty icon="chat" title={live ? 'Waiting for speech…' : 'No interview running'} action={!live ? <Button icon="play" onClick={() => navigate('setup')}>Set up an interview</Button> : undefined}>
-                {live ? 'The transcript appears here as people speak.' : 'Start from Interview Setup, where you confirm consent and choose your audio.'}
-              </Empty>
-            ) : (
-              <TranscriptList turns={iv.turns} startedAt={iv.state.startedAt} />
-            )}
-          </div>
-          <div className="flex items-center gap-2 border-t border-line px-5 py-3 text-sm">
-            <StatusDot tone={active ? 'success' : 'muted'} />
-            <span className="font-medium">{active ? 'Listening…' : paused ? 'Paused' : 'Idle'}</span>
-            <span className="text-muted">{active ? `Transcribing with Deepgram ${sys?.model ?? mic?.model ?? ''}` : ''}</span>
-          </div>
-        </section>
-
-        <section className="flex min-h-0 flex-col rounded-2xl border border-line bg-card">
-          <div className="flex items-center gap-3 px-5 pt-4 pb-3">
-            <Icon name="sparkles" size={22} className="text-accent" />
-            <div><div className="text-lg font-semibold">AI Answer Suggestions</div><div className="text-sm text-muted">Based only on your verified experience</div></div>
-          </div>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-4">
-            {current ? (
-              <AnswerCard a={current} />
-            ) : (
-              <Empty icon="sparkles" title="No answer yet">When the interviewer asks a question, a draft answer appears here. You can also type a question below.</Empty>
-            )}
-            {answers.length > 1 && (
-              <details className="rounded-xl border border-line">
-                <summary className="cursor-pointer px-4 py-2.5 text-sm text-muted">Earlier answers ({answers.length - 1})</summary>
-                <div className="space-y-5 p-4">{answers.slice(0, -1).reverse().map((a) => <AnswerCard key={a.answerId} a={a} />)}</div>
-              </details>
-            )}
-          </div>
-          <div className="border-t border-line px-5 py-3"><AskBox /></div>
-        </section>
+        <CoachPanel status={iv.state.status} title="AI Answer Suggestions" footer={<AskBox />} anchor={openArea}>
+          {current ? (
+            <AnswerCard a={current} fontSize={font} />
+          ) : (
+            <Empty icon="sparkles" title="No answer yet">When the interviewer asks a question, a draft answer streams in here. You can also type a question below. Drag this panel by its header to move it, or from the corner to resize it.</Empty>
+          )}
+          {answers.length > 1 && (
+            <details className="mt-5 rounded-xl border border-line">
+              <summary className="cursor-pointer px-4 py-2.5 text-sm text-muted">Earlier answers ({answers.length - 1})</summary>
+              <div className="space-y-5 p-4">{answers.slice(0, -1).reverse().map((a) => <AnswerCard key={a.answerId} a={a} fontSize={font} />)}</div>
+            </details>
+          )}
+        </CoachPanel>
       </div>
 
       {iv.error && (
@@ -203,9 +209,9 @@ export default function LiveInterview() {
             <Button size="lg" variant="danger" icon="stop" loading={stopping} onClick={stop}>Stop</Button>
           </>
         )}
-        <div className="ml-6 flex gap-2">
-          <IconButton icon="sliders" label="Interview setup" onClick={() => navigate('setup')} disabled={live} />
-          <IconButton icon="expand" label="Open compact window" onClick={() => invoke('window:compact', { open: true })} />
+        <div className="ml-4 flex items-center gap-2">
+          <IconButton icon="settings" label="Interview setup" onClick={() => navigate('setup')} disabled={live} />
+          <ViewModeBar />
         </div>
       </div>
     </div>

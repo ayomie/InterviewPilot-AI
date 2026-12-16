@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, safeStorage, session, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, dialog, safeStorage, screen, session, shell, systemPreferences } from 'electron'
+import { DEFAULT_SETTINGS, type Settings } from '@shared/ipc'
+import { fitToDisplays } from '@shared/layout'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -72,33 +74,90 @@ function hardenContents(wc: Electron.WebContents): void {
   wc.on('will-attach-webview', (e) => e.preventDefault())
 }
 
-/** Small always-on-top window showing the live transcript and answers. */
+/**
+ * Compact Focus window: a small floating companion showing the current question and
+ * coaching. It mirrors the session; audio capture stays in the main window, so opening
+ * it never starts a second capture or duplicate API requests.
+ */
 function openCompactWindow(): void {
   if (compactWindow && !compactWindow.isDestroyed()) {
     compactWindow.show()
     compactWindow.focus()
     return
   }
+  const st = db.getSettings()
+  const saved = st['ui.compactBounds']
+  const b = saved ? fitToDisplays(saved, screen.getAllDisplays().map((d) => ({ x: d.workArea.x, y: d.workArea.y, w: d.workArea.width, h: d.workArea.height }))) : null
   compactWindow = new BrowserWindow({
-    width: 420,
-    height: 620,
-    minWidth: 340,
-    minHeight: 360,
-    title: 'InterviewPilot AI · Compact',
-    alwaysOnTop: true,
+    width: b?.w ?? 420,
+    height: b?.h ?? 620,
+    ...(b ? { x: b.x, y: b.y } : {}),
+    minWidth: 320,
+    minHeight: 300,
+    title: 'InterviewPilot AI · Focus',
+    alwaysOnTop: st['ui.compactOnTop'],
     titleBarStyle: 'hiddenInset',
     show: false,
-    backgroundColor: '#0B111C',
+    // Native transparency: the page paints its own (semi-transparent) backgrounds.
+    transparent: true,
+    backgroundColor: '#00000000',
     webPreferences: { ...WEB_PREFERENCES }
   })
-  compactWindow.setAlwaysOnTop(true, 'floating')
+  if (st['ui.compactOnTop']) compactWindow.setAlwaysOnTop(true, 'floating')
+  compactWindow.setOpacity(st['ui.windowOpacity'])
   compactWindow.once('ready-to-show', () => compactWindow?.show())
+  const saveBounds = () => {
+    if (!compactWindow || compactWindow.isDestroyed()) return
+    const r = compactWindow.getBounds()
+    db.setSetting('ui.compactBounds', { x: r.x, y: r.y, w: r.width, h: r.height })
+  }
+  compactWindow.on('moved', saveBounds)
+  compactWindow.on('resized', saveBounds)
+  compactWindow.on('close', saveBounds)
   compactWindow.on('closed', () => {
     compactWindow = null
+    // Closing the focus window returns to the full application.
+    if (db.getSettings()['ui.viewMode'] === 'compact') setSetting('ui.viewMode', 'standard')
+    else showMain()
   })
   hardenContents(compactWindow.webContents)
   if (devServerUrl) void compactWindow.loadURL(`${devServerUrl}#compact`)
   else void compactWindow.loadFile(indexFile, { hash: 'compact' })
+}
+
+function showMain(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+  }
+}
+
+/** Apply the viewing mode and window appearance to both windows. */
+function applyAppearance(st: Settings): void {
+  const main = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+  if (!main) return
+  const mode = st['ui.viewMode']
+  if (mode === 'compact') {
+    openCompactWindow()
+    compactWindow?.setOpacity(st['ui.windowOpacity'])
+    compactWindow?.setAlwaysOnTop(st['ui.compactOnTop'], 'floating')
+    // Hidden, not closed: the page keeps capturing audio and streaming answers.
+    main.hide()
+    return
+  }
+  main.setOpacity(mode === 'transparent' ? st['ui.windowOpacity'] : 1)
+  main.setAlwaysOnTop(mode === 'transparent' && st['ui.alwaysOnTop'], 'floating')
+  if (!main.isVisible()) showMain()
+  if (compactWindow && !compactWindow.isDestroyed()) compactWindow.close()
+}
+
+const APPEARANCE_KEYS = new Set(['ui.viewMode', 'ui.windowOpacity', 'ui.alwaysOnTop', 'ui.compactOnTop'])
+
+function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): Settings {
+  const st = db.setSetting(key, value)
+  if (APPEARANCE_KEYS.has(key)) applyAppearance(st)
+  if (key.startsWith('ui.') || key.startsWith('ai.')) broadcast({ type: 'settings', payload: st })
+  return st
 }
 
 function createWindow(): void {
@@ -110,10 +169,20 @@ function createWindow(): void {
     title: 'InterviewPilot AI',
     titleBarStyle: 'hiddenInset',
     show: false,
-    backgroundColor: '#0B111C',
-    webPreferences: { ...WEB_PREFERENCES }
+    // Native transparency so Transparent mode can show the meeting behind the app.
+    // In Standard mode the page paints a solid background, so it looks unchanged.
+    transparent: true,
+    backgroundColor: '#00000000',
+    // Keep capture and streaming running at full rate while hidden (Compact Focus).
+    webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false }
   })
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show()
+    const st = db.getSettings()
+    // Never start hidden: Compact Focus is chosen per session.
+    if (st['ui.viewMode'] === 'compact') setSetting('ui.viewMode', 'standard')
+    else applyAppearance(st)
+  })
   mainWindow.on('closed', () => {
     engine?.cancelAll()
     void interview?.stop()
@@ -173,7 +242,16 @@ function registerIpc(): void {
   handle('secrets:clear', ({ provider }) => secrets.clear(provider))
 
   handle('settings:getAll', () => db.getSettings())
-  handle('settings:set', ({ key, value }) => db.setSetting(key, value as never))
+  handle('settings:set', ({ key, value }) => setSetting(key, value as never))
+  handle('ui:resetLayout', () => {
+    for (const k of ['ui.coachRect', 'ui.mockCoachRect', 'ui.coachFont', 'ui.compactFont', 'ui.sidebarCollapsed', 'ui.audioCollapsed', 'ui.transcriptCollapsed', 'ui.panelOpacity', 'ui.coachOpacity', 'ui.windowOpacity'] as const) {
+      db.setSetting(k, DEFAULT_SETTINGS[k] as never)
+    }
+    const st = db.getSettings()
+    applyAppearance(st)
+    broadcast({ type: 'settings', payload: st })
+    return st
+  })
 
   handle('audio:getPermissions', () => ({
     microphone: mediaStatus('microphone'),
@@ -305,7 +383,7 @@ function registerIpc(): void {
   })
   handle('interview:addPrompt', ({ text, index }) => ({ segmentId: interview.addPrompt(text, index) }))
   handle('interview:setSpeaker', ({ segmentId, speaker }) => interview.setSpeaker(segmentId, speaker))
-  handle('window:setAlwaysOnTop', ({ on }) => compactWindow?.setAlwaysOnTop(on, 'floating'))
+  handle('window:setAlwaysOnTop', ({ on }) => void setSetting('ui.compactOnTop', on))
   handle('history:delete', ({ id }) => {
     if (interview.activeSessionId === id) throw new Error('Stop this interview before deleting it.')
     interviews.delete(id)
@@ -347,8 +425,7 @@ function registerIpc(): void {
     }
   })
   handle('window:compact', ({ open }) => {
-    if (open) openCompactWindow()
-    else compactWindow?.close()
+    setSetting('ui.viewMode', open ? 'compact' : 'standard')
   })
   handle('audio:getStats', () => audio.getStats())
   handle('audio:recordDiagnostic', async ({ seconds }) => {
@@ -469,6 +546,8 @@ app.whenReady().then(() => {
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    else if (compactWindow && !compactWindow.isDestroyed() && compactWindow.isVisible()) compactWindow.focus()
+    else showMain()
   })
 })
 

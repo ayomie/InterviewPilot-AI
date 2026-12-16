@@ -1,7 +1,7 @@
 /** Small shared stores for the renderer: navigation, settings and toasts. */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Settings } from '@shared/ipc'
-import { errorMessage, invoke } from '../api'
+import { errorMessage, invoke, onAppEvent } from '../api'
 
 function createStore<T>(initial: T) {
   let value = initial
@@ -67,7 +67,14 @@ export function useSettings(): Settings | null {
   }, [])
   return s
 }
+// Keep both windows in step: main broadcasts settings after every change.
+onAppEvent((e) => {
+  if (e.type === 'settings') settingsStore.set(e.payload)
+})
 export async function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
+  const cur = settingsStore.get()
+  // Optimistic, so sliders and drags respond immediately.
+  if (cur) settingsStore.set({ ...cur, [key]: value })
   try {
     settingsStore.set(await invoke('settings:set', { key, value }))
   } catch (e) {

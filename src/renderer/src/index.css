@@ -105,3 +105,38 @@ select,
   padding: 0 4px;
   font-size: 0.9em;
 }
+
+/* ---------- Transparent and Compact Focus modes ----------
+ * The window itself is natively transparent; in these modes the surfaces become
+ * semi-transparent RGBA so the meeting behind the app stays visible. Text keeps full
+ * opacity and gets a soft shadow so it stays readable over video.
+ */
+html[data-see-through] {
+  --panel-alpha: 0.75;
+  --coach-alpha: 0.85;
+  --color-app: rgb(11 17 28 / calc(var(--panel-alpha) * 0.35));
+  --color-panel: rgb(16 24 36 / var(--panel-alpha));
+  --color-card: rgb(21 30 44 / var(--panel-alpha));
+  --color-elevated: rgb(28 40 56 / min(1, calc(var(--panel-alpha) + 0.1)));
+  --color-line: rgb(60 78 102 / 0.7);
+}
+html[data-see-through] body {
+  background: transparent;
+}
+html[data-see-through] #root {
+  background: var(--color-app);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
+}
+html[data-see-through] input,
+html[data-see-through] textarea,
+html[data-see-through] select {
+  text-shadow: none;
+  background-color: rgb(16 24 36 / 0.92);
+}
+/* The coaching panel has its own background opacity. */
+.coach-surface {
+  background: rgb(21 30 44 / 0.98);
+}
+html[data-see-through] .coach-surface {
+  background: rgb(21 30 44 / var(--coach-alpha));
+}
