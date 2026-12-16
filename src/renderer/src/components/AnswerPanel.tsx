@@ -13,6 +13,19 @@ export async function regenerate(a: Pick<AnswerView, 'question' | 'category' | '
   await act(() => invoke('ai:ask', { question: a.question, mode, category: a.category, isFollowUp: a.isFollowUp, segmentId: a.segmentId }))
 }
 
+/** The spoken answer, with any "Gap:" note to the candidate shown separately and muted. */
+function AnswerText({ text, compact }: { text: string; compact: boolean }) {
+  const i = text.search(/(^|\n)\s*\**Gap:?\**:?/)
+  const answer = i >= 0 ? text.slice(0, i) : text
+  const gap = i >= 0 ? text.slice(i).replace(/^\s*\**Gap:?\**:?\s*/, '') : ''
+  return (
+    <>
+      {answer.trim() && <Markdown text={answer} className={compact ? 'text-[16px]' : ''} />}
+      {gap && <p className="mt-3 border-t border-line pt-2 text-xs text-muted"><span className="font-semibold text-warning">Note for you:</span> {gap}</p>}
+    </>
+  )
+}
+
 export function AnswerCard({ a, compact = false }: { a: AnswerView; compact?: boolean }) {
   const streaming = a.status === 'started' || a.status === 'delta'
   const warning = a.status === 'done' && a.error
@@ -41,7 +54,7 @@ export function AnswerCard({ a, compact = false }: { a: AnswerView; compact?: bo
             {streaming && <IconButton icon="stop" label="Stop generating" onClick={() => invoke('ai:cancel', { answerId: a.answerId })} />}
           </div>
         </div>
-        {a.text ? <Markdown text={a.text} className={compact ? 'text-[16px]' : ''} /> : streaming ? <div className="flex items-center gap-2 text-sm text-muted"><Spinner />Drafting answer{a.speculative ? ' (interviewer may still be speaking)' : ''}…</div> : null}
+        {a.text ? <AnswerText text={a.text} compact={compact} /> : streaming ? <div className="flex items-center gap-2 text-sm text-muted"><Spinner />Drafting answer{a.speculative ? ' (interviewer may still be speaking)' : ''}…</div> : null}
         {streaming && a.text && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-accent align-middle" />}
         {a.status === 'error' && <p className="mt-2 text-sm text-danger">{a.error}</p>}
         {a.status === 'cancelled' && <p className="mt-2 text-xs text-muted">Stopped.</p>}

@@ -228,6 +228,10 @@ export const InvokeChannels = {
     }),
     output: null as unknown as { document: KbDocument; proposed: number; method: 'ai' | 'heuristic' | 'none'; warning?: string }
   },
+  'jobs:researchEmployer': {
+    input: z.object({ company: z.string().trim().min(1).max(300), title: z.string().max(300), sector: z.string().max(40) }),
+    output: null as unknown as { text: string; sources: string[] }
+  },
   'jobs:match': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as JobMatch },
   'jobs:list': { input: z.undefined(), output: null as unknown as JobProfile[] },
   'jobs:save': {

@@ -18,6 +18,8 @@ const blank: Required<JobProfileInput> = { company: '', title: '', sector: 'tech
 
 function JobEditor({ open, job, onClose, onSaved }: { open: boolean; job: JobProfile | null; onClose: () => void; onSaved: (j: JobProfile) => void }) {
   const [d, setD] = useState(blank)
+  const [researching, setResearching] = useState(false)
+  const [sources, setSources] = useState<string[]>([])
   useEffect(() => {
     if (open) setD(job ? { ...blank, ...job } : blank)
   }, [open, job])
@@ -73,7 +75,34 @@ function JobEditor({ open, job, onClose, onSaved }: { open: boolean; job: JobPro
           <TextArea rows={4} value={d.personSpec} onChange={(e) => set('personSpec', e.target.value)} />
         </Field>
         <Button size="sm" variant="secondary" icon="upload" onClick={() => load('personSpec')}>Load person specification from file</Button>
-        <Field label="Employer research notes"><TextArea rows={3} value={d.employerResearch} onChange={(e) => set('employerResearch', e.target.value)} /></Field>
+        <Field label="Employer research notes" hint="Used for questions such as &quot;Why do you want to work here?&quot;. Review what is found before saving.">
+          <TextArea rows={8} value={d.employerResearch} onChange={(e) => set('employerResearch', e.target.value)} />
+        </Field>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="sparkles"
+            loading={researching}
+            disabled={!d.company.trim()}
+            onClick={async () => {
+              setResearching(true)
+              const r = await act(() => invoke('jobs:researchEmployer', { company: d.company, title: d.title, sector: d.sector }))
+              setResearching(false)
+              if (!r) return
+              set('employerResearch', d.employerResearch.trim() ? `${d.employerResearch.trim()}\n\n${r.value.text}` : r.value.text)
+              setSources(r.value.sources)
+            }}
+          >
+            {researching ? 'Researching the employer online…' : 'Research employer online'}
+          </Button>
+          <span className="text-xs text-muted">Claude searches the public web for {d.company || 'the employer'} (about 30–60 s; uses your Anthropic credit, including web search fees). Only the employer and role names are sent.</span>
+        </div>
+        {sources.length > 0 && (
+          <div className="text-xs text-muted" data-selectable>
+            Sources: {sources.map((u) => <span key={u} className="mr-2 break-all">{u}</span>)}
+          </div>
+        )}
       </div>
     </Modal>
   )

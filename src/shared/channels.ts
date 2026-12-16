@@ -54,6 +54,7 @@ export const INVOKE_CHANNEL_NAMES = [
   'window:compact',
   'kb:importBytes',
   'jobs:match',
+  'jobs:researchEmployer',
   'history:export',
   'interview:addPrompt',
   'window:setAlwaysOnTop'

@@ -244,6 +244,7 @@ function registerIpc(): void {
   })
   handle('kb:importBytes', ({ fileName, bytes, kind, useAi }) => importFile({ name: basename(fileName), bytes }, kind, useAi))
   handle('jobs:match', ({ id }) => kb.jobMatch(id))
+  handle('jobs:researchEmployer', ({ company, title, sector }) => engine.researchEmployer(company, title, sector))
 
   /* ---- job profiles ---- */
   handle('jobs:list', () => kb.listJobProfiles())
