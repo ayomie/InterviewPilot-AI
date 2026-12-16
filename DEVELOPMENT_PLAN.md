@@ -122,15 +122,17 @@ Audio → Deepgram → turns → question detection → retrieval → job profil
 | 15 | Audio Configuration | ✅ devices, levels, permissions, BlackHole guide, diagnostic WAV |
 | 16 | Session Summary | ✅ scores computed from real ratings only |
 
-## Phase 7 — Testing and test report ⬜
+## Phase 7 — Testing and test report ✅
 
-- `TEST_REPORT.md` with automated results, measured latency and the manual checklist.
+- `TEST_REPORT.md`: 103 automated tests, three live runs with measured latency, two echo bugs found and fixed.
 
-## Phase 8 — Packaging and documentation ⬜
+## Phase 8 — Packaging and documentation 🟡
 
-- electron-builder x64 `.dmg`, hardened runtime, entitlements, usage strings.
-- Docs: install, permissions, API setup, troubleshooting, user guide, technical docs, known limitations.
-- Unsigned build unless an Apple Developer ID is supplied (signing and notarisation are manual).
+- ✅ Unsigned x64 DMG (`release/InterviewPilot AI-0.1.0.dmg`, 133 MB) with hardened runtime, entitlements,
+  usage strings and app icon. The packaged app launches, is isolated, and reads the saved keys.
+- ✅ Docs: README, docs/INSTALL.md (install, permissions, API setup, troubleshooting, unsigned vs signed),
+  docs/USER_GUIDE.md, docs/TECHNICAL.md, docs/KNOWN_LIMITATIONS.md.
+- 🟡 Permission prompts of the packaged app (manual). Signing and notarisation need an Apple Developer ID.
 
 ## Manual verification still needed
 
