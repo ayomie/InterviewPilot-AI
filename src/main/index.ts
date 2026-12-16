@@ -11,6 +11,10 @@ import { AudioSession } from './audio/session'
 import { installDisplayMediaHandler } from './audio/display-media'
 import { handle, on, setSenderPolicy } from './ipc'
 import { isTrustedSenderUrl } from './ipc-validation'
+import { InterviewRepo } from './db/interviews'
+import { InterviewManager } from './interview'
+import { validateDeepgramKey } from './transcription/deepgram-protocol'
+import { APP_EVENT_CHANNEL, type AppEvent } from '@shared/events'
 
 const devServerUrl = process.env['ELECTRON_RENDERER_URL']
 const indexFile = join(__dirname, '../renderer/index.html')
@@ -22,7 +26,20 @@ const isTrustedOrigin = (origin: string) =>
 let mainWindow: BrowserWindow | null = null
 let db: AppDatabase
 let secrets: SecretStore
+let interviews: InterviewRepo
+let interview: InterviewManager
 const audio = new AudioSession()
+
+function broadcast(event: AppEvent): void {
+  const wc = mainWindow?.webContents
+  if (wc && !wc.isDestroyed()) wc.send(APP_EVENT_CHANNEL, event)
+}
+
+/** Vocabulary hints for Deepgram, from the knowledge base (filled in by Phase 5). */
+let keytermProvider: () => string[] = () => []
+export function setKeytermProvider(fn: () => string[]): void {
+  keytermProvider = fn
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -45,6 +62,7 @@ function createWindow(): void {
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => {
+    void interview?.stop()
     audio.stop()
     mainWindow = null
   })
@@ -119,8 +137,37 @@ function registerIpc(): void {
     await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${anchor}`)
   })
 
-  handle('audio:startSession', ({ sources }) => audio.start(sources))
-  handle('audio:stopSession', () => audio.stop())
+  handle('audio:startSession', ({ sources }) => {
+    if (interview.activeSessionId !== null) throw new Error('Stop the running interview before testing audio.')
+    return audio.start(sources)
+  })
+  handle('audio:stopSession', () => {
+    if (interview.activeSessionId !== null) return audio.getStats()
+    return audio.stop()
+  })
+
+  handle('interview:start', async (input) => {
+    const apiKey = await secrets.get('deepgram')
+    if (!apiKey) throw new Error('Add your Deepgram API key in Settings first.')
+    const st = db.getSettings()
+    return interview.start({
+      ...input,
+      model: st['transcription.model'],
+      eotThreshold: st['transcription.eotThreshold'],
+      apiKey,
+      keyterms: keytermProvider()
+    })
+  })
+  handle('interview:pause', () => interview.pause())
+  handle('interview:resume', () => interview.resume())
+  handle('interview:stop', () => interview.stop())
+  handle('interview:state', () => interview.state())
+  handle('transcription:validateKey', async () => {
+    const key = await secrets.get('deepgram')
+    if (!key) return { ok: false as const, reason: 'No Deepgram API key saved.' }
+    return validateDeepgramKey(key)
+  })
+  handle('usage:totals', ({ days }) => interviews.usageTotals(days))
   handle('audio:getStats', () => audio.getStats())
   handle('audio:recordDiagnostic', async ({ seconds }) => {
     const clips = await audio.recordDiagnostic(seconds)
@@ -154,6 +201,11 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData')
   db = new AppDatabase(join(userData, 'interviewpilot.db'))
   secrets = new SecretStore(join(userData, 'secrets.json'), safeStorage)
+  interviews = new InterviewRepo(db.db)
+  interviews.closeDangling()
+  const retention = db.getSettings()['privacy.retentionDays']
+  if (retention > 0) interviews.purgeOlderThan(retention)
+  interview = new InterviewManager(audio, interviews, { broadcast })
   configureSessionSecurity()
   registerIpc()
   createWindow()
@@ -166,7 +218,20 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
+let quitting = false
+app.on('before-quit', (e) => {
+  if (quitting) return
+  if (interview?.activeSessionId != null) {
+    // Close Deepgram connections cleanly and save usage before quitting.
+    e.preventDefault()
+    quitting = true
+    void interview.stop().finally(() => {
+      audio.stop()
+      db?.close()
+      app.quit()
+    })
+    return
+  }
   audio.stop()
   db?.close()
 })

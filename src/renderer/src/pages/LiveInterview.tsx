@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioSessionStats, AudioSource, MediaAccessStatus, Settings } from '@shared/ipc'
 import { errorMessage, invoke } from '../api'
 import { AudioCapture, isBlackHole, listAudioInputs, type Levels } from '../audio/capture'
-import { Button, Card, Notice, NotYetBuilt, Page } from '../components/ui'
+import { Button, Card, Notice, Page } from '../components/ui'
+import LiveSessionPanel from '../components/LiveSessionPanel'
 
 const SILENCE_RMS = 0.0005
 
@@ -157,6 +158,8 @@ export default function LiveInterview() {
 
   return (
     <Page title="Live Interview" subtitle="Phase 2: audio capture test. Transcription and answers come next.">
+      <LiveSessionPanel />
+
       <Card title="Permissions">
         {perm && (
           <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -246,9 +249,6 @@ export default function LiveInterview() {
         </ol>
       </Card>
 
-      <Card title="Transcript and answers">
-        <NotYetBuilt phase={3} what="Live Deepgram transcription" />
-      </Card>
     </Page>
   )
 }

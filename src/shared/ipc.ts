@@ -16,11 +16,26 @@ export { PCM_SAMPLE_RATE }
 /** Upper bound for one frame: 1 s of 16 kHz Int16 audio. Real frames are ~100 ms. */
 export const MAX_FRAME_BYTES = PCM_SAMPLE_RATE * 2
 
+export const AnswerModeSchema = z.enum(['talking_points', 'concise', 'detailed', 'star', 'technical', 'scenario'])
+
 export const SettingsSchema = z.object({
   'audio.systemSource': z.enum(['native', 'device']),
   'audio.systemDeviceId': z.string().max(512).nullable(),
   'audio.micEnabled': z.boolean(),
-  'audio.micDeviceId': z.string().max(512).nullable()
+  'audio.micDeviceId': z.string().max(512).nullable(),
+  'transcription.model': z.enum(['flux-general-en', 'nova-3']),
+  /** Flux end-of-turn confidence, 0.5..1. Higher waits longer before ending a turn. */
+  'transcription.eotThreshold': z.number().min(0.5).max(1),
+  'ai.fastModel': z.string().min(3).max(64),
+  'ai.deepModel': z.string().min(3).max(64),
+  'ai.defaultMode': AnswerModeSchema,
+  'ai.autoAnswer': z.boolean(),
+  /** Target answer length multiplier: short / standard / long. */
+  'ai.length': z.enum(['short', 'standard', 'long']),
+  'ai.activeProfile': z.enum(['technology', 'healthcare', 'leadership', 'general']),
+  /** 0 = keep forever. */
+  'privacy.retentionDays': z.number().int().min(0).max(3650),
+  'onboarding.completed': z.boolean()
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export type SettingKey = keyof Settings
@@ -32,7 +47,17 @@ export const DEFAULT_SETTINGS: Settings = {
   'audio.systemSource': 'native',
   'audio.systemDeviceId': null,
   'audio.micEnabled': true,
-  'audio.micDeviceId': null
+  'audio.micDeviceId': null,
+  'transcription.model': 'flux-general-en',
+  'transcription.eotThreshold': 0.7,
+  'ai.fastModel': 'claude-haiku-5-5',
+  'ai.deepModel': 'claude-opus-5-5',
+  'ai.defaultMode': 'concise',
+  'ai.autoAnswer': true,
+  'ai.length': 'standard',
+  'ai.activeProfile': 'technology',
+  'privacy.retentionDays': 0,
+  'onboarding.completed': false
 }
 
 export const MediaAccessStatus = z.enum([
@@ -119,6 +144,31 @@ export const InvokeChannels = {
   },
   'audio:stopSession': { input: z.undefined(), output: null as unknown as AudioSessionStats },
   'audio:getStats': { input: z.undefined(), output: null as unknown as AudioSessionStats },
+  'interview:start': {
+    input: z.object({
+      kind: z.enum(['live', 'mock']),
+      jobProfileId: z.number().int().positive().nullable(),
+      title: z.string().max(200).nullable(),
+      sources: z.array(AudioSource).min(1).max(2),
+      consent: z.object({ participants: z.boolean(), employer: z.boolean() })
+    }),
+    output: null as unknown as import('./events').InterviewState
+  },
+  'interview:pause': { input: z.undefined(), output: null as unknown as import('./events').InterviewState },
+  'interview:resume': { input: z.undefined(), output: null as unknown as import('./events').InterviewState },
+  'interview:stop': {
+    input: z.undefined(),
+    output: null as unknown as import('./events').InterviewState & { endedSessionId: number | null }
+  },
+  'interview:state': { input: z.undefined(), output: null as unknown as import('./events').InterviewState },
+  'transcription:validateKey': {
+    input: z.undefined(),
+    output: null as unknown as { ok: true } | { ok: false; reason: string }
+  },
+  'usage:totals': {
+    input: z.object({ days: z.number().int().min(1).max(3650) }),
+    output: null as unknown as { provider: string; model: string; unit: string; quantity: number }[]
+  },
   'audio:recordDiagnostic': {
     input: z.object({ seconds: z.number().int().min(1).max(15) }),
     output: null as unknown as { savedTo: string[] } | { cancelled: true }

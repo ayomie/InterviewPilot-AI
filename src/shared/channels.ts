@@ -16,7 +16,16 @@ export const INVOKE_CHANNEL_NAMES = [
   'audio:startSession',
   'audio:stopSession',
   'audio:getStats',
-  'audio:recordDiagnostic'
+  'audio:recordDiagnostic',
+  'interview:start',
+  'interview:pause',
+  'interview:resume',
+  'interview:stop',
+  'interview:state',
+  'transcription:validateKey',
+  'usage:totals'
 ] as const
+
+export const EVENT_CHANNEL = 'app:event'
 
 export const SEND_CHANNEL_NAMES = ['audio:frame'] as const

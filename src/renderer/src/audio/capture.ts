@@ -26,6 +26,13 @@ export type Levels = Record<AudioSource, { rms: number; peak: number; label: str
 
 const RAW: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
 
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`${what} did not respond within ${ms / 1000} s`)), ms))
+  ])
+}
+
 export class CaptureError extends Error {
   constructor(
     readonly source: AudioSource,
@@ -49,6 +56,7 @@ export class AudioCapture {
   async start(opts: CaptureOptions): Promise<AudioSource[]> {
     await this.stop()
     this.ctx = new AudioContext({ sampleRate: PCM_SAMPLE_RATE, latencyHint: 'interactive' })
+    console.info('[capture] starting', opts)
     await this.ctx.audioWorklet.addModule('./pcm-capture-worklet.js')
     // Worklet must be pulled by the graph: route into a muted gain on the destination.
     this.sink = this.ctx.createGain()
@@ -75,7 +83,7 @@ export class AudioCapture {
   private async openSystem(sys: SystemCapture): Promise<MediaStream> {
     if (sys.mode === 'device') {
       try {
-        return await navigator.mediaDevices.getUserMedia({ audio: { ...RAW, deviceId: { exact: sys.deviceId } } })
+        return await withTimeout(navigator.mediaDevices.getUserMedia({ audio: { ...RAW, deviceId: { exact: sys.deviceId } } }), 15000, 'Audio device')
       } catch (e) {
         throw new CaptureError('system', `Could not open the selected system audio device: ${(e as Error).message}`)
       }
@@ -83,7 +91,7 @@ export class AudioCapture {
     let stream: MediaStream
     try {
       // Main answers this with audio: 'loopback' (CoreAudio tap on macOS 14.2+).
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: RAW })
+      stream = await withTimeout(navigator.mediaDevices.getDisplayMedia({ video: true, audio: RAW }), 15000, 'System audio capture')
     } catch (e) {
       throw new CaptureError(
         'system',
@@ -116,14 +124,18 @@ export class AudioCapture {
 
   private async openMic(deviceId: string | null): Promise<MediaStream> {
     try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          ...(deviceId ? { deviceId: { exact: deviceId } } : {})
-        }
-      })
+      return await withTimeout(
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {})
+          }
+        }),
+        15000,
+        'Microphone'
+      )
     } catch (e) {
       throw new CaptureError('mic', `Microphone capture failed: ${(e as Error).message}`)
     }
@@ -159,6 +171,7 @@ export class AudioCapture {
     source.connect(worklet)
     worklet.connect(this.sink!)
     this.pipelines.set(src, p)
+    console.info(`[capture] ${src} attached: ${p.trackLabel}`)
   }
 
   async stop(): Promise<void> {

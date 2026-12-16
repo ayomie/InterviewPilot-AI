@@ -88,6 +88,44 @@ export const MIGRATIONS: string[] = [
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
   );
+  `,
+  /* 2: transcription + AI bookkeeping */ `
+  ALTER TABLE interview_sessions ADD COLUMN status TEXT NOT NULL DEFAULT 'ended';
+  ALTER TABLE interview_sessions ADD COLUMN transcription_model TEXT;
+  ALTER TABLE interview_sessions ADD COLUMN summary_json TEXT;
+  ALTER TABLE transcript_segments ADD COLUMN turn_key TEXT;
+  ALTER TABLE transcript_segments ADD COLUMN source TEXT;
+  ALTER TABLE transcript_segments ADD COLUMN latency_ms INTEGER;
+  ALTER TABLE transcript_segments ADD COLUMN question_json TEXT;
+  CREATE UNIQUE INDEX idx_segments_turn ON transcript_segments(session_id, turn_key);
+  DROP TABLE answers;
+  CREATE TABLE answers (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER REFERENCES interview_sessions(id) ON DELETE CASCADE,
+    segment_id INTEGER REFERENCES transcript_segments(id) ON DELETE SET NULL,
+    question TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('talking_points', 'concise', 'detailed', 'star', 'technical', 'scenario')),
+    category TEXT,
+    answer TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'complete' CHECK (status IN ('streaming', 'complete', 'cancelled', 'error')),
+    model TEXT,
+    input_tokens INTEGER, output_tokens INTEGER,
+    first_token_ms INTEGER, total_ms INTEGER,
+    evidence_json TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_answers_session ON answers(session_id);
+  CREATE TABLE usage_log (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER REFERENCES interview_sessions(id) ON DELETE SET NULL,
+    provider TEXT NOT NULL CHECK (provider IN ('deepgram', 'anthropic')),
+    model TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    unit TEXT NOT NULL,
+    detail TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   `
 ]
 

@@ -1,8 +1,10 @@
 import type { AudioFrame, InvokeChannel, InvokeInput, InvokeOutput } from '@shared/ipc'
+import type { AppEvent } from '@shared/events'
 
 interface Bridge {
   invoke(channel: string, payload?: unknown): Promise<unknown>
   send(channel: string, payload: unknown): void
+  onEvent(listener: (event: unknown) => void): () => void
 }
 
 declare global {
@@ -25,4 +27,8 @@ export function sendAudioFrame(frame: AudioFrame): void {
 export function errorMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}
+
+export function onAppEvent(listener: (event: AppEvent) => void): () => void {
+  return window.api.onEvent((e) => listener(e as AppEvent))
 }
