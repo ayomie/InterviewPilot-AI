@@ -4,6 +4,8 @@
  * or a duplicate request.
  */
 import { useEffect, useState } from 'react'
+import { IS_WIN } from '../lib/platform'
+import { cx } from '../components/ui'
 import type { AudioSessionStats } from '@shared/ipc'
 import { invoke } from '../api'
 import { AnswerCard } from '../components/AnswerPanel'
@@ -39,12 +41,14 @@ export default function Compact() {
 
   return (
     <div className="flex h-screen flex-col gap-2.5 p-3">
-      <div className="drag flex items-center gap-2 pl-16">
+      <div className={cx('drag flex items-center gap-2', IS_WIN ? 'pl-1' : 'pl-16')}>
         <Logo size={20} />
         <AssistIndicator status={iv.state.status} />
         <div className="no-drag ml-auto flex items-center gap-1.5">
           <IconButton icon="sliders" label="Appearance" onClick={() => setShowLook((v) => !v)} />
           <IconButton icon="monitor" label="Open the full app" onClick={() => updateSetting('ui.viewMode', 'standard')} />
+          {IS_WIN && <IconButton icon="chevronDown" label="Minimise" onClick={() => invoke('window:focusControl', { action: 'minimize' })} />}
+          {IS_WIN && <IconButton icon="x" label="Close and return to the full app" onClick={() => invoke('window:focusControl', { action: 'close' })} />}
         </div>
       </div>
 

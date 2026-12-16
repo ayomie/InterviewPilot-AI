@@ -59,6 +59,7 @@ export const INVOKE_CHANNEL_NAMES = [
   'history:export',
   'interview:addPrompt',
   'interview:setSpeaker',
+  'window:focusControl',
   'window:setAlwaysOnTop'
 ] as const
 

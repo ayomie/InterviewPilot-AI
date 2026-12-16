@@ -19,7 +19,7 @@ nvm use            # Node 24
 npm install
 npm run dev
 npm run typecheck && npm test && npm run build
-CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac   # unsigned x64 DMG in release/
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:all   # unsigned x64 DMG and Windows installer in release/
 ```
 
 Use live assistance only with the consent of everyone in the conversation and the permission of the interviewer or employer.

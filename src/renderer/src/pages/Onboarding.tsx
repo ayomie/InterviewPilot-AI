@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IS_WIN } from '../lib/platform'
 import { invoke } from '../api'
 import { MicPicker, SystemSourcePicker } from '../components/AudioPickers'
 import { Icon, Logo, type IconName } from '../components/icons'
@@ -132,7 +133,7 @@ export default function Onboarding() {
                 {test.running && <span className="text-sm text-muted">{test.heard.system ? 'System audio detected. ' : 'Play a video to test system audio. '}{test.heard.mic ? 'Microphone detected.' : 'Say something.'}</span>}
               </div>
               {test.error && <Notice tone="error">{test.error}</Notice>}
-              <p className="text-xs text-muted">macOS may ask for microphone and "System Audio Recording" permission the first time. You can fine-tune this later in Settings › Audio Configuration.</p>
+              <p className="text-xs text-muted">{IS_WIN ? 'Windows may ask for microphone access the first time.' : 'macOS may ask for microphone and "System Audio Recording" permission the first time.'} You can fine-tune this later in Settings › Audio Configuration.</p>
             </div>
           )}
           {step === 4 && (

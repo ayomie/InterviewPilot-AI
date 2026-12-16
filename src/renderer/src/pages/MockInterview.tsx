@@ -133,7 +133,7 @@ export default function MockInterview() {
                 <div className="mb-2 text-sm font-medium text-muted">Number of questions</div>
                 <Chips value={String(count)} onChange={(v) => setCount(Number(v))} options={['4', '6', '8', '10'].map((n) => ({ id: n, label: n }))} />
               </div>
-              <Toggle checked={readAloud} onChange={setReadAloud} label="Read questions aloud" description="Uses the macOS voice. Wear headphones so it is not transcribed as your answer." />
+              <Toggle checked={readAloud} onChange={setReadAloud} label="Read questions aloud" description="Uses your computer's built-in voice. Wear headphones so it is not transcribed as your answer." />
               <Toggle checked={settings['audio.micEnabled']} onChange={() => navigate('audio')} label="Microphone answers" description="Your spoken answers are transcribed so they can be evaluated. Manage devices in Audio Configuration." />
               <Button size="lg" icon="play" loading={busy} disabled={otherRunning || !settings['audio.micEnabled']} onClick={begin}>Start Mock Interview</Button>
               {!settings['audio.micEnabled'] && <p className="text-sm text-warning">Turn on the microphone in Audio Configuration to answer aloud.</p>}

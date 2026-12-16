@@ -120,5 +120,5 @@ npm run dev       # launch app with hot reload
 npm run typecheck
 npm test          # vitest unit tests
 npm run build     # production bundle into out/
-CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac  # unsigned x64 .dmg in release/
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:all  # unsigned x64 .dmg and Windows .exe installer in release/ (always build both)
 ```

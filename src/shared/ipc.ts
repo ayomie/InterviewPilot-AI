@@ -319,6 +319,8 @@ export const InvokeChannels = {
     input: z.object({ text: z.string().trim().min(2).max(2000), index: z.number().int().min(0).max(100) }),
     output: null as unknown as { segmentId: number }
   },
+  /** Windows: the frameless Focus window's own minimise and close buttons. */
+  'window:focusControl': { input: z.object({ action: z.enum(['minimize', 'close']) }), output: null as unknown as void },
   'window:setAlwaysOnTop': { input: z.object({ on: z.boolean() }), output: null as unknown as void },
   'history:delete': { input: z.object({ id: z.number().int().positive() }), output: null as unknown as void },
   'data:export': { input: z.undefined(), output: null as unknown as { cancelled: true } | { savedTo: string } },

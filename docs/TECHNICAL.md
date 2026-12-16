@@ -63,7 +63,7 @@ usage_log, consent_log. Versioned migrations in `src/main/db/index.ts`. Raw audi
 nvm use
 npm install
 npm run typecheck && npm test && npm run build
-CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac   # unsigned x64 DMG in release/
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:all   # unsigned x64 DMG and Windows installer in release/
 ```
 
 For a signed and notarised build set `CSC_LINK`, `CSC_KEY_PASSWORD` and the notarisation variables for

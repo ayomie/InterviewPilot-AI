@@ -1,4 +1,5 @@
 import type { Settings } from '@shared/ipc'
+import { IS_WIN } from '../lib/platform'
 import { updateSetting } from '../lib/store'
 import type { useAudioDevices } from '../hooks/useAudio'
 import { Icon } from './icons'
@@ -11,7 +12,7 @@ export function SystemSourcePicker({ settings, dev, disabled }: { settings: Sett
   return (
     <Field
       label="System audio (interviewer's voice)"
-      hint={settings['audio.systemSource'] === 'native' ? 'Captures what Zoom, Teams or your browser play, including through wired or Bluetooth headphones. Needs macOS "System Audio Recording Only" permission.' : 'Virtual device: set a Multi-Output Device (headphones + BlackHole) as your Mac output.'}
+      hint={settings['audio.systemSource'] === 'native' ? (IS_WIN ? 'Captures what Zoom, Teams or your browser play on this PC, including through headphones. No extra software needed.' : 'Captures what Zoom, Teams or your browser play, including through wired or Bluetooth headphones. Needs macOS "System Audio Recording Only" permission.') : 'Virtual device: set a Multi-Output Device (headphones + BlackHole) as your Mac output.'}
     >
       <Select
         disabled={disabled}

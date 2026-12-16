@@ -57,6 +57,20 @@ its Keychain item; choose **Always Allow** to avoid being asked again.
   and pick BlackHole 2ch as the system audio source in Audio Configuration.
 - Use **Settings › Audio Configuration › Start audio test** to check both levels before an interview.
 
+## Windows
+
+`release/InterviewPilot AI Setup 0.1.0.exe` installs the app for the current user (x64, Windows 10 or 11).
+
+1. Run the installer. It is not code-signed, so Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+2. Choose the install folder and finish. A desktop shortcut is created.
+3. Add your own Deepgram and Anthropic keys in onboarding. They are encrypted with Windows (DPAPI) protected storage for your user account.
+4. Meeting audio is captured natively (WASAPI loopback). No virtual audio device is needed. Allow microphone access if Windows asks (Settings > Privacy & security > Microphone, with "Let desktop apps access your microphone" on).
+
+Differences from macOS:
+- The main window keeps the normal Windows title bar. Transparent mode makes the whole window see-through with the opacity slider; panel-only transparency applies in the Focus window.
+- The Focus window is frameless, with its own minimise and close buttons. Drag it by its top bar.
+- The Windows build is produced on a Mac and has not yet been run on a Windows PC. Please report anything that behaves differently.
+
 ## Troubleshooting
 
 | Problem | Fix |

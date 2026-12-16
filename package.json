@@ -2,7 +2,7 @@
   "name": "interviewpilot-ai",
   "productName": "InterviewPilot AI",
   "version": "0.1.0",
-  "description": "macOS-first AI interview preparation and authorised live interview assistance",
+  "description": "AI interview preparation and authorised live interview assistance for macOS and Windows",
   "private": true,
   "main": "out/main/index.js",
   "type": "module",
@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dist:mac": "npm run build && electron-builder --mac"
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:all": "npm run build && electron-builder --mac --win"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -70,6 +72,25 @@
         "NSMicrophoneUsageDescription": "InterviewPilot AI uses your microphone to transcribe what you say during practice and authorised live interviews.",
         "NSAudioCaptureUsageDescription": "InterviewPilot AI captures meeting audio (Zoom, Teams, browser) to transcribe interview questions in real time. Audio is not saved."
       }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "InterviewPilot AI",
+      "artifactName": "InterviewPilot AI Setup ${version}.${ext}"
     }
   }
 }

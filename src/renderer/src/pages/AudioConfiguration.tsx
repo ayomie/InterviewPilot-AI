@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IS_WIN, OS_NAME } from '../lib/platform'
 import { errorMessage, invoke } from '../api'
 import { MicPicker, SystemSourcePicker } from '../components/AudioPickers'
 import { Icon } from '../components/icons'
@@ -49,7 +50,7 @@ export default function AudioConfiguration() {
               <span>Microphone permission: <b className={dev.perm?.microphone === 'granted' ? 'text-success' : 'text-warning'}>{dev.perm?.microphone ?? '…'}</b></span>
               <span className="flex gap-2">
                 {dev.perm?.microphone !== 'granted' && <Button size="sm" onClick={dev.requestMic}>Request</Button>}
-                <Button size="sm" variant="ghost" onClick={() => invoke('audio:openPrivacySettings', { pane: 'microphone' })}>Open macOS settings</Button>
+                <Button size="sm" variant="ghost" onClick={() => invoke('audio:openPrivacySettings', { pane: 'microphone' })}>Open {OS_NAME} settings</Button>
               </span>
             </div>
           </Card>
@@ -61,10 +62,10 @@ export default function AudioConfiguration() {
               {test.levels.system ? <Badge tone={test.heard.system ? 'success' : 'neutral'}>{test.heard.system ? 'Audio detected' : 'Waiting for audio'}</Badge> : <span className="text-xs text-muted">Not testing</span>}
             </div>
             {test.levels.system && test.silentFor.system > 5 && (
-              <p className="mt-2 text-xs text-warning">Silent for {Math.floor(test.silentFor.system)} s. Play something (a video or a Zoom test call). If it stays silent, allow InterviewPilot under Privacy & Security › Screen & System Audio Recording (System Audio Recording Only), then restart the app. Or use BlackHole below.</p>
+              <p className="mt-2 text-xs text-warning">Silent for {Math.floor(test.silentFor.system)} s. Play something (a video or a Zoom test call). {IS_WIN ? 'If it stays silent, check that sound is playing through your default output device in Windows Sound settings.' : 'If it stays silent, allow InterviewPilot under Privacy & Security › Screen & System Audio Recording (System Audio Recording Only), then restart the app. Or use BlackHole below.'}</p>
             )}
             <div className="mt-4 flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => invoke('audio:openPrivacySettings', { pane: 'screen' })}>Open system audio permission</Button>
+              <Button size="sm" variant="ghost" onClick={() => invoke('audio:openPrivacySettings', { pane: 'screen' })}>{IS_WIN ? 'Open Windows sound settings' : 'Open system audio permission'}</Button>
             </div>
           </Card>
         </div>
@@ -87,7 +88,7 @@ export default function AudioConfiguration() {
               {diag && <p className="mt-2 text-xs" data-selectable>{diag}</p>}
             </div>
           </Card>
-          <Card title="Fallback: BlackHole virtual device" icon="info">
+          {!IS_WIN && <Card title="Fallback: BlackHole virtual device" icon="info">
             <p className="mb-3 text-sm text-muted">{dev.blackHoles.length ? <span className="text-success">BlackHole detected. Choose it as the system audio source.</span> : 'BlackHole is not installed. Only needed if native capture does not work.'}</p>
             <ol className="space-y-2 text-sm text-ink/85">
               <li>1. Install BlackHole 2ch (existential.audio/blackhole, or <code>brew install blackhole-2ch</code>) and restart.</li>
@@ -95,10 +96,10 @@ export default function AudioConfiguration() {
               <li>3. Set the Multi-Output Device as your Mac's output, or as the speaker in Zoom or Teams.</li>
               <li>4. Choose BlackHole 2ch above as the system audio source.</li>
             </ol>
-          </Card>
+          </Card>}
           <div className="flex items-start gap-3 rounded-2xl border border-accent/30 bg-primary/10 p-4 text-sm">
             <Icon name="headphones" size={20} className="text-accent" />
-            <p>Native capture records the system output before it reaches your headphones, so wired, USB and Bluetooth headphones all work on macOS 14.2 or later.</p>
+            <p>{IS_WIN ? 'Native capture records what this PC plays, so wired, USB and Bluetooth headphones all work. No virtual audio device is needed on Windows.' : 'Native capture records the system output before it reaches your headphones, so wired, USB and Bluetooth headphones all work on macOS 14.2 or later.'}</p>
           </div>
         </div>
       </div>

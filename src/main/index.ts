@@ -52,6 +52,21 @@ function broadcast(event: AppEvent): void {
   }
 }
 
+const IS_MAC = process.platform === 'darwin'
+
+/**
+ * Window chrome per platform. macOS: inset traffic lights over a natively transparent
+ * window. Windows: a transparent window needs frame:false, so the main window keeps the
+ * standard Windows frame (Transparent mode then uses whole-window opacity), and the small
+ * Focus window is frameless and transparent with its own close/minimise buttons.
+ */
+function mainChrome(): Electron.BrowserWindowConstructorOptions {
+  return IS_MAC ? { titleBarStyle: 'hiddenInset', transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#0B111C', autoHideMenuBar: true }
+}
+function focusChrome(): Electron.BrowserWindowConstructorOptions {
+  return IS_MAC ? { titleBarStyle: 'hiddenInset', transparent: true, backgroundColor: '#00000000' } : { frame: false, transparent: true, backgroundColor: '#00000000', thickFrame: true }
+}
+
 const WEB_PREFERENCES = {
   preload: join(__dirname, '../preload/index.cjs'),
   contextIsolation: true,
@@ -96,11 +111,9 @@ function openCompactWindow(): void {
     minHeight: 300,
     title: 'InterviewPilot AI · Focus',
     alwaysOnTop: st['ui.compactOnTop'],
-    titleBarStyle: 'hiddenInset',
     show: false,
     // Native transparency: the page paints its own (semi-transparent) backgrounds.
-    transparent: true,
-    backgroundColor: '#00000000',
+    ...focusChrome(),
     webPreferences: { ...WEB_PREFERENCES }
   })
   if (st['ui.compactOnTop']) compactWindow.setAlwaysOnTop(true, 'floating')
@@ -167,12 +180,10 @@ function createWindow(): void {
     minWidth: 1024,
     minHeight: 680,
     title: 'InterviewPilot AI',
-    titleBarStyle: 'hiddenInset',
     show: false,
-    // Native transparency so Transparent mode can show the meeting behind the app.
+    // macOS: native transparency so Transparent mode can show the meeting behind the app.
     // In Standard mode the page paints a solid background, so it looks unchanged.
-    transparent: true,
-    backgroundColor: '#00000000',
+    ...mainChrome(),
     // Keep capture and streaming running at full rate while hidden (Compact Focus).
     webPreferences: { ...WEB_PREFERENCES, backgroundThrottling: false }
   })
@@ -214,6 +225,8 @@ function configureSessionSecurity(): void {
 }
 
 function mediaStatus(kind: 'microphone' | 'screen'): MediaAccessStatus {
+  // Windows has a microphone privacy switch; system audio (loopback) needs no permission.
+  if (process.platform === 'win32' && kind === 'microphone') return systemPreferences.getMediaAccessStatus('microphone') as MediaAccessStatus
   if (process.platform !== 'darwin') return 'granted'
   return systemPreferences.getMediaAccessStatus(kind) as MediaAccessStatus
 }
@@ -261,6 +274,10 @@ function registerIpc(): void {
     process.platform === 'darwin' ? systemPreferences.askForMediaAccess('microphone') : true
   )
   handle('audio:openPrivacySettings', async ({ pane }) => {
+    if (process.platform === 'win32') {
+      await shell.openExternal(pane === 'microphone' ? 'ms-settings:privacy-microphone' : 'ms-settings:sound')
+      return
+    }
     const anchor = pane === 'microphone' ? 'Privacy_Microphone' : 'Privacy_ScreenCapture'
     await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${anchor}`)
   })
@@ -383,6 +400,11 @@ function registerIpc(): void {
   })
   handle('interview:addPrompt', ({ text, index }) => ({ segmentId: interview.addPrompt(text, index) }))
   handle('interview:setSpeaker', ({ segmentId, speaker }) => interview.setSpeaker(segmentId, speaker))
+  handle('window:focusControl', ({ action }) => {
+    if (!compactWindow || compactWindow.isDestroyed()) return
+    if (action === 'minimize') compactWindow.minimize()
+    else compactWindow.close()
+  })
   handle('window:setAlwaysOnTop', ({ on }) => void setSetting('ui.compactOnTop', on))
   handle('history:delete', ({ id }) => {
     if (interview.activeSessionId === id) throw new Error('Stop this interview before deleting it.')
@@ -514,6 +536,8 @@ async function pickDocument(title: string): Promise<{ name: string; bytes: Uint8
   const bytes = new Uint8Array(readFileSync(path))
   return { name: basename(path), bytes }
 }
+
+if (process.platform === 'win32') app.setAppUserModelId('ai.interviewpilot.desktop')
 
 app.whenReady().then(() => {
   const userData = app.getPath('userData')

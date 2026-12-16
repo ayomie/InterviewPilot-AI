@@ -3,6 +3,7 @@
  * for each source and streams them to the main process. No audio is stored here.
  */
 import { floatToInt16, int16Levels, PCM_SAMPLE_RATE, Resampler } from '@shared/audio'
+import { IS_WIN } from '../lib/platform'
 import type { AudioSource } from '@shared/ipc'
 import { sendAudioFrame } from '../api'
 
@@ -96,7 +97,7 @@ export class AudioCapture {
       throw new CaptureError(
         'system',
         `Native system audio capture failed (${(e as Error).name}: ${(e as Error).message}). ` +
-          'Grant "Screen & System Audio Recording" permission and restart the app, or use BlackHole.'
+          (IS_WIN ? 'Check that sound is playing on this PC and try again.' : 'Grant "Screen & System Audio Recording" permission and restart the app, or use BlackHole.')
       )
     }
     for (const t of stream.getVideoTracks()) {
@@ -116,7 +117,7 @@ export class AudioCapture {
     if (!track) {
       throw new CaptureError(
         'system',
-        'The system returned no audio track. Check "Screen & System Audio Recording" permission, or use BlackHole.'
+        IS_WIN ? 'Windows returned no audio track. Check your default output device in Sound settings.' : 'The system returned no audio track. Check "Screen & System Audio Recording" permission, or use BlackHole.'
       )
     }
     return stream

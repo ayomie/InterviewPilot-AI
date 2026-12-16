@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IS_WIN } from '../lib/platform'
 import { ANSWER_MODE_LABELS, ANSWER_MODES } from '@shared/ai'
 import type { SecretProvider, SecretsStatus } from '@shared/ipc'
 import { PROFILE_LABELS, PROFILES } from '@shared/kb'
@@ -115,8 +116,8 @@ export default function SettingsPage() {
       )}
       {tab === 'keys' && keys.data && (
         <Card title="API Keys" icon="key">
-          {!keys.data.encryptionAvailable && <Notice tone="error">Secure storage is unavailable on this Mac, so keys cannot be saved.</Notice>}
-          <p className="mb-2 text-sm text-muted">Keys are encrypted with macOS Keychain-backed storage and used only by the app's background process. They are never shown again or sent to this window.</p>
+          {!keys.data.encryptionAvailable && <Notice tone="error">Secure storage is unavailable on this computer, so keys cannot be saved.</Notice>}
+          <p className="mb-2 text-sm text-muted">Keys are encrypted with {IS_WIN ? 'Windows (DPAPI) protected' : 'macOS Keychain-backed'} storage and used only by the app's background process. They are never shown again or sent to this window.</p>
           {(['anthropic', 'deepgram'] as SecretProvider[]).map((p) => <KeyRow key={p} provider={p} status={keys.data!} onChange={() => void keys.reload()} />)}
         </Card>
       )}
