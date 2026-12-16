@@ -5,7 +5,7 @@ assistance. It captures meeting audio (Teams, Zoom, browser), transcribes it wit
 detects questions, and drafts answers grounded strictly in the user's own CV, experience,
 projects and the target job description, using the Anthropic Claude API.
 
-See `DEVELOPMENT_PLAN.md` for milestones, acceptance criteria and current status.
+See `DEVELOPMENT_PLAN.md` for milestones and status, `TEST_REPORT.md` for results, `docs/` for user and technical docs.
 
 ## Development environment (inspected 2026-12-16)
 
@@ -28,7 +28,8 @@ or `node`/`npm` resolve to the old system Node 12.
 
 Electron 45 · React 19 · TypeScript · Vite 8 via electron-vite 6 · Tailwind CSS 4 ·
 SQLite via the built-in `node:sqlite` module (no native addon to rebuild) · zod for IPC validation ·
-Deepgram streaming (Phase 3) · Anthropic Claude API (Phase 4) · electron-builder for packaging.
+Deepgram Flux/Nova-3 over WebSocket (`ws`) · Anthropic SDK (`claude-haiku-5-5` fast, `claude-opus-5-5` deep, server-side fallbacks) ·
+unpdf + mammoth for documents · electron-builder for packaging.
 
 ## Architecture
 
@@ -119,5 +120,5 @@ npm run dev       # launch app with hot reload
 npm run typecheck
 npm test          # vitest unit tests
 npm run build     # production bundle into out/
-npm run dist:mac  # package .dmg with electron-builder (Phase 8)
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac  # unsigned x64 .dmg in release/
 ```
