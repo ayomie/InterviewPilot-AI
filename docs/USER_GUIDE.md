@@ -15,8 +15,8 @@ API keys. You can skip it and come back from **Settings › General › Show onb
    Optional: **Use Claude for CV extraction** (sends the CV text to Anthropic) for better splitting.
 2. Every suggested item is **pending**. Open it, correct it, add detail, then tick the confirmation and click
    **Save and verify**. Reject anything wrong.
-3. **My Experience** holds roles, education, qualifications, skills, achievements and leadership. Starter entries
-   for your roles and education contain names only; add the real details before verifying them.
+3. **My Experience** holds roles, education, qualifications, skills, achievements and leadership. A new install
+   starts empty: everything comes from your own CV and what you add.
 4. **My Projects**: technologies, responsibilities, outcomes, links.
 5. **Knowledge Base**: prepared answers, STAR examples, evidence and employer research. Use **Test retrieval** to see
    which verified items the AI would use for a question.

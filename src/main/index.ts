@@ -20,7 +20,6 @@ import { APP_EVENT_CHANNEL, type AppEvent } from '@shared/events'
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { KnowledgeRepo } from './kb/repo'
-import { STARTER_ITEMS } from './kb/seed'
 import { extractText, MIME, sha256 } from './kb/extract'
 import { proposeItemsFromCv } from './kb/cv-parse'
 import { AnswerEngine } from './ai/engine'
@@ -548,10 +547,8 @@ app.whenReady().then(() => {
   const retention = db.getSettings()['privacy.retentionDays']
   if (retention > 0) interviews.purgeOlderThan(retention)
   kb = new KnowledgeRepo(db.db)
-  if (!db.getSettings()['kb.seeded']) {
-    kb.seedStarterItems(STARTER_ITEMS)
-    db.setSetting('kb.seeded', true)
-  }
+  // A new install starts with an empty knowledge base: nothing about any person is
+  // built into the app. Existing data in userData is kept on upgrade.
   engine = new AnswerEngine({
     getApiKey: () => secrets.get('anthropic'),
     settings: () => db.getSettings(),

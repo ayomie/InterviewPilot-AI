@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AppDatabase } from '../src/main/db'
 import { ftsQuery, KnowledgeRepo } from '../src/main/kb/repo'
-import { STARTER_ITEMS } from '../src/main/kb/seed'
+const STARTER_ITEMS = [
+  { kind: 'experience' as const, title: 'Brightlane', profiles: ['technology' as const] },
+  { kind: 'skill' as const, title: 'Python', profiles: ['technology' as const] }
+]
 import { proposeItemsFromCv } from '../src/main/kb/cv-parse'
 import { cleanText, detectType, extractText, DocumentError } from '../src/main/kb/extract'
 
